@@ -2,8 +2,8 @@
     EcologicalMonitoring
 
 Statistical ecological monitoring, imperfect-detection inference, Integrated Population
-Models (IPMs), survey design, and Catlab-free observation channel algebra for the
-`ecorecipes` ecosystem (ADR 0009).
+Models (IPMs), survey design, and exact observation channel algebra for the
+`ecorecipes` ecosystem.
 
 Provides:
 - **Occupancy models**: single-season site occupancy with covariates (MacKenzie et al.
@@ -30,8 +30,6 @@ Provides:
   composition and Bayesian inversion.
 - **Ecosystem bridges**: `EcologicalInterfaces` adapter verbs, plus optional weak-dependency
   extensions for `FiniteKernels.jl`, `DecisionAnalysis.jl`, and `ResilienceCore.jl`.
-
-Strictly Catlab-free core (ADR 0009).
 """
 module EcologicalMonitoring
 

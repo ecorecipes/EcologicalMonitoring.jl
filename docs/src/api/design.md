@@ -2,7 +2,7 @@
 
 MacKenzie & Royle (2005) optimal occupancy effort allocation, exact 3-level eDNA
 Fisher-information allocation, BACI and trend power analysis, Wald sequential probability
-ratio testing, and the Catlab-free exact `Rational`-preserving [`ObservationChannel`](@ref)
+ratio testing, and the exact `Rational`-preserving [`ObservationChannel`](@ref)
 algebra.
 
 ```@docs

@@ -27,7 +27,7 @@ optimal site-versus-visit effort allocation (MacKenzie & Royle 2005),
 false-positive occupancy correction (Royle & Link 2006; Miller et
 al. 2011), 3-level environmental DNA (eDNA) occupancy and
 Fisher-information design (Nichols et al. 2008; Dorazio & Erickson
-2018), and the Catlab-free `ObservationChannel` algebra bridged to
+2018), and the exact `ObservationChannel` algebra bridged to
 `FiniteKernels.jl` and `DecisionAnalysis.jl`.
 
 ``` julia

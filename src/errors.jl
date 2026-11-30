@@ -1,4 +1,4 @@
-# Typed exception hierarchy for EcologicalMonitoring (ADR 0013).
+# Typed exception hierarchy for EcologicalMonitoring.
 
 """
     EcologicalMonitoringError <: Exception

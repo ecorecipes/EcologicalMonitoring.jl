@@ -1,5 +1,5 @@
-# Monitoring survey design, power analysis, sequential testing, and Catlab-free
-# Observation Channel Algebra (ADR 0009).
+# Monitoring survey design, power analysis, sequential testing, and exact
+# Observation Channel Algebra.
 
 # ==============================================================================
 # 1. Optimal survey effort allocation (MacKenzie & Royle 2005; Dorazio & Erickson 2018)
@@ -542,7 +542,7 @@ function sprt_test(observations::AbstractVector{<:Real};
 end
 
 # ==============================================================================
-# 4. Catlab-free Observation Channel Algebra (ADR 0009)
+# 4. Exact Observation Channel Algebra
 # ==============================================================================
 
 _channel_default_atol(::Type{<:Union{Integer,Rational}}) = 0
@@ -654,10 +654,10 @@ end
 """
     compose_channels(ch1::ObservationChannel, ch2::ObservationChannel, rest...) -> ObservationChannel
 
-Sequential (diagrammatic) composition of observation channels: given `ch1 : X → Y` and
-`ch2 : Y → Z` with `ch1.observations == ch2.states`, returns `ch1 ; ch2 : X → Z` with
-column-stochastic likelihood matrix `ch2.likelihood * ch1.likelihood`. Preserves exact
-`Rational` arithmetic when all inputs are exact.
+Sequential composition of observation channels: given `ch1 : X → Y` and
+`ch2 : Y → Z` with `ch1.observations == ch2.states`, returns the composite channel
+`X → Z` with column-stochastic likelihood matrix `ch2.likelihood * ch1.likelihood`.
+Preserves exact `Rational` arithmetic when all inputs are exact.
 """
 function compose_channels(ch1::ObservationChannel{T1},
                           ch2::ObservationChannel{T2}) where {T1<:Real,T2<:Real}
@@ -690,8 +690,8 @@ end
 """
     parallel_channels(ch1::ObservationChannel, ch2::ObservationChannel, rest...) -> ObservationChannel
 
-Monoidal (parallel) product `ch1 ⊗ ch2 : (X_1 × X_2) → (Y_1 × Y_2)` of independent
-observation channels, laid out in column-major order (first factor varies fastest) so that
+Independent product channel `(X_1 × X_2) → (Y_1 × Y_2)` of two observation channels, laid
+out in column-major order (first factor varies fastest) so that
 `parallel_channels(ch1, ch2).likelihood == kron(ch2.likelihood, ch1.likelihood)`, matching
 `FiniteKernels.tensor_kernel` identically. Preserves exact `Rational` arithmetic.
 """
@@ -720,8 +720,8 @@ end
     joint_observation_channel(ch1::ObservationChannel, ch2::ObservationChannel) -> ObservationChannel
 
 Combine two conditionally independent survey methods observing the **same** ecological state
-space (`ch1.states == ch2.states`), corresponding to copy-then-parallel
-`Δ ; (ch1 ⊗ ch2) : X → Y_1 × Y_2` with `P(y_1, y_2 | θ) = P_1(y_1 | θ) P_2(y_2 | θ)`.
+space (`ch1.states == ch2.states`), producing the joint channel `X → Y_1 × Y_2` with
+product likelihood `P(y_1, y_2 | θ) = P_1(y_1 | θ) P_2(y_2 | θ)`.
 For example, combining visual search and eDNA sampling at the same site.
 """
 function joint_observation_channel(ch1::ObservationChannel{T1},
@@ -780,7 +780,7 @@ end
     posterior_belief(prior::AbstractVector, ch::ObservationChannel) -> NamedTuple
     posterior_belief(prior::AbstractVector, ch::ObservationChannel, obs) -> Vector
 
-Exact Bayesian inversion (disintegration) of `ch : Θ → 𝒴` against `prior` over `Θ`:
+Exact Bayesian inversion of `ch : Θ → 𝒴` against `prior` over `Θ`:
 
 - Two-argument form returns `(; evidence, joint, posteriors, inverse)` where
   `joint[y, θ] = L[y, θ] π(θ)`, `evidence[y] = Σ_θ joint[y, θ]`, `posteriors[y]` is

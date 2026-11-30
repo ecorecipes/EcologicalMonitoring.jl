@@ -22,8 +22,7 @@ function tutorial_pages()
     end
 end
 
-reference = Any["Category-theoretic blueprint" => "categorical.md",
-                "API Reference" => ["Occupancy models" => "api/occupancy.md",
+reference = Any["API Reference" => ["Occupancy models" => "api/occupancy.md",
                                     "Abundance estimation" => "api/abundance.md",
                                     "Capture–mark–recapture and SCR" => "api/cmr.md",
                                     "Integrated population models" => "api/ipm.md",

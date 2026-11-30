@@ -1,6 +1,6 @@
 # EcologicalMonitoring.jl
 
-`EcologicalMonitoring.jl` is the Catlab-free statistical monitoring and observation layer of
+`EcologicalMonitoring.jl` is the statistical monitoring and observation layer of
 the `ecorecipes` Julia ecosystem. It implements exact automatic-differentiation
 maximum-likelihood estimation, observed Fisher information standard errors, survey-effort
 optimisation, power analysis, sequential decision testing, and an exact
@@ -53,7 +53,7 @@ julia> posterior_belief([1 // 2, 1 // 2], ch, :d0)
   `FiniteKernels.FiniteKernel` and `DecisionAnalysis.Experiment`.
 - **Reproducible stochasticity**: every simulator and Monte Carlo routine accepts an
   explicit `Random.AbstractRNG` or seeds a `Random.Xoshiro`.
-- **Strictly Catlab-free core (ADR 0009)**: zero dependency on `Catlab`, `GATlab`, or
-  `ACSets`; see the [Category-theoretic blueprint](categorical.md) for how a companion
-  `CategoricalEcologicalMonitoring.jl` lifts these exact structures into Markov categories
-  and undirected wiring diagrams.
+- **Lean core with optional ecosystem extensions**: core estimation and survey design
+  depend only on standard numerical and statistical Julia packages, with optional
+  weak-dependency extensions for `FiniteKernels.jl`, `DecisionAnalysis.jl`, and
+  `ResilienceCore.jl`.
