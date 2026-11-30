@@ -1,0 +1,14 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+EcologicalInterfaces = "8e6d5b20-9a4f-4c72-b61e-3f2d7c8a9104"
+EcologicalMonitoring = "1696a08e-021a-45e1-98bc-6d19b02d7a40"
+
+[sources]
+EcologicalInterfaces = {rev = "main", url = "https://github.com/ecorecipes/EcologicalInterfaces.jl"}
+EcologicalMonitoring = {path = ".."}
+
+[compat]
+Documenter = "1"
+EcologicalInterfaces = "0.1"
+EcologicalMonitoring = "0.1"
+julia = "1.13"

@@ -1,0 +1,22 @@
+# Ecosystem interfaces and exceptions
+
+Base fitted-model abstraction, AICc model comparison, `EcologicalInterfaces` simulation
+adapter, weak-dependency extension hooks (`FiniteKernels`, `DecisionAnalysis`,
+`ResilienceCore`), and the typed exception hierarchy (ADR 0013).
+
+```@docs
+EcologicalMonitoring
+AbstractMonitoringFit
+ModelComparisonTable
+compare_models
+MonitoringDesignProblem
+to_finite_kernel
+from_finite_kernel
+to_experiment
+monitoring_study_design
+EcologicalMonitoringError
+MonitoringDomainError
+ConvergenceError
+DesignError
+MissingMonitoringExtensionError
+```
