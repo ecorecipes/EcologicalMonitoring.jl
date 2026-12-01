@@ -26,10 +26,15 @@
     @testset "3-level eDNA Fisher-information optimal allocation" begin
         ed = optimal_edna_design(0.5, 0.6, 0.75; budget=1000.0, site_cost=10.0,
                                  sample_cost=3.0, pcr_cost=1.0, max_samples=6, max_pcrs=6)
+        @test ed isa OptimalEDNADesign
         @test ed.S >= 1 && ed.J >= 2 && ed.K >= 2
         @test ed.total_cost <= 1000.0
         @test isfinite(ed.expected_se) && ed.expected_se > 0
+        @test isapprox(ed.expected_se, sqrt(ed.asymptotic_var); atol=1e-12)
+        @test 0.0 < ed.p_sample < 1.0 && 0.0 < ed.p_site < 1.0
         @test ed.expected_se == minimum(c.expected_se for c in ed.candidates)
+        @test occursin("OptimalEDNADesign", sprint(show, ed))
+        @test occursin("candidates", sprint(show, MIME("text/plain"), ed))
     end
 
     @testset "BACI and trend power analysis (analytical vs Monte Carlo)" begin

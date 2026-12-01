@@ -1,6 +1,6 @@
 name = "EcologicalMonitoring"
 uuid = "1696a08e-021a-45e1-98bc-6d19b02d7a40"
-version = "0.1.0"
+version = "0.1.1"
 authors = ["Simon Frost"]
 
 [deps]

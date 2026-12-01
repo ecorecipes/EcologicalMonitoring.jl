@@ -13,11 +13,12 @@ Bridge from `EcologicalMonitoring` to `DecisionAnalysis`:
 """
 module EcologicalMonitoringDecisionAnalysisExt
 
-using DecisionAnalysis: DecisionAnalysis, AbstractStudyDesign, Experiment, simulate_study,
-                        study_loglikelihood
+using DecisionAnalysis: DecisionAnalysis, AbstractStudyDesign, DecisionProblem, Experiment,
+                        FiniteBelief, PointBelief, evpi, evsi, probabilities,
+                        simulate_study, study_loglikelihood
 using Distributions: Binomial, Poisson
 using EcologicalMonitoring: EcologicalMonitoring, MonitoringDomainError, ObservationChannel,
-                            _channel_default_atol, _xlogy
+                            _channel_default_atol, _xlogy, shannon_mutual_information
 using Random: AbstractRNG
 using SpecialFunctions: erf, loggamma
 
@@ -29,6 +30,139 @@ end
 function _to_experiment(ch::ObservationChannel{T}; cost::Real=0,
                         atol::Real=_channel_default_atol(T)) where {T<:Real}
     return Experiment(ch; cost, atol)
+end
+
+function _normalize_channels(channels)
+    if channels isa NamedTuple
+        names = Symbol[Symbol(k) for k in keys(channels)]
+        chs = ObservationChannel[v isa ObservationChannel ? v :
+                                 throw(ArgumentError("channel :$k must be an ObservationChannel, got $(typeof(v))"))
+                                 for (k, v) in pairs(channels)]
+        return names, chs
+    elseif channels isa AbstractDict
+        ks = sort!(Symbol[Symbol(k) for k in keys(channels)])
+        lookup = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in pairs(channels))
+        chs = ObservationChannel[lookup[k] isa ObservationChannel ? lookup[k] :
+                                 throw(ArgumentError("channel :$k must be an ObservationChannel, got $(typeof(lookup[k]))"))
+                                 for k in ks]
+        return ks, chs
+    elseif channels isa AbstractVector{<:Pair}
+        names = Symbol[Symbol(first(p)) for p in channels]
+        chs = ObservationChannel[last(p) isa ObservationChannel ? last(p) :
+                                 throw(ArgumentError("channel :$(first(p)) must be an ObservationChannel, got $(typeof(last(p)))"))
+                                 for p in channels]
+        return names, chs
+    elseif channels isa AbstractVector{<:ObservationChannel}
+        names = Symbol[Symbol(:channel_, i) for i in eachindex(channels)]
+        chs = ObservationChannel[c for c in channels]
+        return names, chs
+    else
+        throw(ArgumentError("channels must be a NamedTuple, AbstractDict, Vector{<:Pair}, or Vector{<:ObservationChannel}, got $(typeof(channels))"))
+    end
+end
+
+function _resolve_channel_costs(names::Vector{Symbol}, costs)
+    K = length(names)
+    if costs === nothing
+        return zeros(Float64, K)
+    elseif costs isa AbstractVector{<:Real}
+        length(costs) == K ||
+            throw(ArgumentError("costs length ($(length(costs))) must match number of channels ($K)"))
+        out = Vector{Float64}(undef, K)
+        for i in 1:K
+            v = Float64(costs[i])
+            (isfinite(v) && v >= 0.0) ||
+                throw(ArgumentError("costs[$i] must be finite and nonnegative, got $(costs[i])"))
+            out[i] = v
+        end
+        return out
+    elseif costs isa NamedTuple
+        out = Vector{Float64}(undef, K)
+        for (i, nm) in enumerate(names)
+            hasproperty(costs, nm) ||
+                throw(ArgumentError("costs NamedTuple is missing entry for channel :$nm"))
+            v = Float64(getproperty(costs, nm))
+            (isfinite(v) && v >= 0.0) ||
+                throw(ArgumentError("costs.$nm must be finite and nonnegative, got $v"))
+            out[i] = v
+        end
+        return out
+    elseif costs isa AbstractDict
+        lookup = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in pairs(costs))
+        out = Vector{Float64}(undef, K)
+        for (i, nm) in enumerate(names)
+            haskey(lookup, nm) ||
+                throw(ArgumentError("costs Dict is missing entry for channel :$nm"))
+            v = Float64(lookup[nm])
+            (isfinite(v) && v >= 0.0) ||
+                throw(ArgumentError("costs[:$nm] must be finite and nonnegative, got $v"))
+            out[i] = v
+        end
+        return out
+    else
+        throw(ArgumentError("costs must be nothing, a numeric vector, NamedTuple, or Dict, got $(typeof(costs))"))
+    end
+end
+
+function _desc_competition_ranks(vals::Vector{Float64}; tol::Float64=1e-12)
+    n = length(vals)
+    ranks = Vector{Int}(undef, n)
+    for i in 1:n
+        vi = vals[i]
+        r = 1
+        for j in 1:n
+            if vals[j] > vi + tol
+                r += 1
+            end
+        end
+        ranks[i] = r
+    end
+    return ranks
+end
+
+function _compare_channels_mi_evsi(problem::DecisionProblem, channels;
+                                   costs=nothing, base::Real=2.0)
+    names, chs = _normalize_channels(channels)
+    isempty(names) && throw(ArgumentError("channels must be non-empty"))
+    allunique(names) || throw(ArgumentError("channel names must be distinct, got $names"))
+    cost_vec = _resolve_channel_costs(names, costs)
+
+    evpi_val = Float64(evpi(problem))
+    prob_states = problem.payoff.states
+    prior = if problem.belief isa FiniteBelief
+        probabilities(problem.belief)
+    elseif problem.belief isa PointBelief
+        Float64[s === problem.belief.state ? 1.0 : 0.0 for s in prob_states]
+    else
+        Float64.(probabilities(problem.belief))
+    end
+
+    K = length(names)
+    mis = Vector{Float64}(undef, K)
+    evsis = Vector{Float64}(undef, K)
+    enbss = Vector{Float64}(undef, K)
+    evpi_fracs = Vector{Float64}(undef, K)
+
+    for i in 1:K
+        ch = chs[i]
+        exp_i = _to_experiment(ch; cost=cost_vec[i])
+        evsi_i = Float64(evsi(problem, exp_i))
+        mi_i = shannon_mutual_information(prior, ch; base)
+        evsis[i] = evsi_i
+        mis[i] = mi_i
+        enbss[i] = evsi_i - cost_vec[i]
+        evpi_fracs[i] = evpi_val > 0.0 ? evsi_i / evpi_val : 0.0
+    end
+
+    mi_ranks = _desc_competition_ranks(mis)
+    evsi_ranks = _desc_competition_ranks(evsis)
+
+    rows = NamedTuple[(; channel=names[i], mi=mis[i], evsi=evsis[i], cost=cost_vec[i],
+                       enbs=enbss[i], evpi_fraction=evpi_fracs[i], mi_rank=mi_ranks[i],
+                       evsi_rank=evsi_ranks[i],
+                       rank_reversal=(mi_ranks[i] != evsi_ranks[i])) for i in 1:K]
+    sort!(rows; by=r -> (-r.enbs, -r.evsi))
+    return rows
 end
 
 """

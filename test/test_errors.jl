@@ -6,6 +6,7 @@
     @test_throws MissingMonitoringExtensionError to_experiment(ch)
     @test_throws MissingMonitoringExtensionError monitoring_study_design(:occupancy;
                                                                          sites=10, visits=3)
+    @test_throws MissingMonitoringExtensionError compare_channels_mi_evsi(:dummy, [ch])
 
     # Error printing
     e1 = MonitoringDomainError(:psi, 1.5, "out of bounds")

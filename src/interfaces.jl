@@ -345,7 +345,7 @@ function EcologicalInterfaces.simulate(prob::MonitoringDesignProblem;
     n2 = N0 - n1
     traj = Vector{Int}(undef, prob.horizon + 1)
     traj[1] = n1 + n2
-    for t in 1:prob.horizon
+    for t in 1:(prob.horizon)
         breeders = prob.breeding_stages === :all ? (n1 + n2) : n2
         offspring = breeders > 0 && f > 0 ? rand(rng, Poisson(breeders * r * f)) : 0
         next_n1 = offspring > 0 ? rand(rng, Binomial(offspring, φ_j)) : 0
@@ -421,6 +421,32 @@ function monitoring_study_design(kind::Symbol; kwargs...)
     ext === nothing &&
         throw(MissingMonitoringExtensionError(:monitoring_study_design, :DecisionAnalysis))
     return ext._monitoring_study_design(kind; kwargs...)
+end
+
+"""
+    compare_channels_mi_evsi(problem, channels; costs=nothing, base=2.0) -> Vector{NamedTuple}
+
+Compare candidate [`ObservationChannel`](@ref)s against a finite single-prior
+`DecisionAnalysis.DecisionProblem` on both Shannon mutual information (`mi`, in logarithm
+`base`, default `2.0` bits) and decision-theoretic value of sample information (`evsi`,
+`enbs = evsi - cost`, and `evpi_fraction = evsi / evpi`).
+
+`channels` may be a `NamedTuple`, `AbstractDict`, vector of `name => channel` pairs, or
+vector of `ObservationChannel`s. `costs` may be `nothing` (all zero), a numeric vector
+matching `channels`, or a `NamedTuple`/`AbstractDict` keyed by channel name.
+
+Returns a `Vector{NamedTuple}` ranked descending by `enbs` (then `evsi`) with fields
+`(; channel, mi, evsi, cost, enbs, evpi_fraction, mi_rank, evsi_rank, rank_reversal)`,
+where `rank_reversal = (mi_rank != evsi_rank)` flags channels whose Shannon information
+ranking disagrees with their decision-value ranking.
+
+Requires `using DecisionAnalysis` (extension `EcologicalMonitoringDecisionAnalysisExt`).
+"""
+function compare_channels_mi_evsi(problem, channels; costs=nothing, base::Real=2.0)
+    ext = Base.get_extension(EcologicalMonitoring, :EcologicalMonitoringDecisionAnalysisExt)
+    ext === nothing &&
+        throw(MissingMonitoringExtensionError(:compare_channels_mi_evsi, :DecisionAnalysis))
+    return ext._compare_channels_mi_evsi(problem, channels; costs, base)
 end
 
 # ==============================================================================
@@ -509,6 +535,23 @@ function Base.show(io::IO, ::MIME"text/plain", ma::MArray)
         push!(rows, r)
     end
     _print_aligned_table(io, headers, rows)
+    return nothing
+end
+
+function Base.show(io::IO, d::OptimalEDNADesign)
+    return print(io, "OptimalEDNADesign(S=", d.S, ", J=", d.J, ", K=", d.K,
+                 ", expected_se=", _fmt_num(d.expected_se),
+                 ", total_cost=", _fmt_num(d.total_cost), ")")
+end
+
+function Base.show(io::IO, ::MIME"text/plain", d::OptimalEDNADesign)
+    println(io, "OptimalEDNADesign (S=", d.S, " sites x J=", d.J,
+            " samples x K=", d.K, " PCRs; ", length(d.candidates), " candidates)")
+    print(io, "  expected_se = ", _fmt_num(d.expected_se),
+          ", asymptotic_var = ", _fmt_num(d.asymptotic_var),
+          ", p_sample = ", _fmt_num(d.p_sample),
+          ", p_site = ", _fmt_num(d.p_site),
+          ", total_cost = ", _fmt_num(d.total_cost))
     return nothing
 end
 

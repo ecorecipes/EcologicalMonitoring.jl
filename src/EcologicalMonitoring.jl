@@ -84,7 +84,7 @@ export IntegratedPopulationData, IntegratedPopulationModel, fit_ipm, compare_ipm
        simulate_ipm
 
 # Survey design, power analysis, SPRT, and Observation Channel Algebra
-export optimal_occupancy_design, optimal_edna_design
+export optimal_occupancy_design, OptimalEDNADesign, optimal_edna_design
 export baci_power, trend_power
 export sprt_thresholds, sprt_test
 export ObservationChannel, identity_channel, compose_channels, parallel_channels,
@@ -95,7 +95,8 @@ export occupancy_channel, edna_availability_channel, edna_pcr_channel,
 
 # Ecosystem adapter & weak-dependency extension hooks
 export MonitoringDesignProblem
-export to_finite_kernel, from_finite_kernel, to_experiment, monitoring_study_design
+export to_finite_kernel, from_finite_kernel, to_experiment, monitoring_study_design,
+       compare_channels_mi_evsi
 
 include("errors.jl")
 include("utils.jl")

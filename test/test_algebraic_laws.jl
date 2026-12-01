@@ -10,11 +10,11 @@ using ResilienceCore: ResilienceCore, CoarseningBound, ModelLedger, coarsening_b
     @testset "Exact Rational ObservationChannel laws (associativity, identity, product)" begin
         # Exact rational channels (Catlab-free FinStoch core!)
         c1 = ObservationChannel([:absent, :present], [:low, :med, :high],
-                                [4 // 5 1 // 10; 1 // 5 3 // 10; 0 // 1 3 // 5])
+                                [4//5 1//10; 1//5 3//10; 0//1 3//5])
         c2 = ObservationChannel([:low, :med, :high], [:neg, :pos],
-                                [9 // 10 1 // 2 1 // 10; 1 // 10 1 // 2 9 // 10])
+                                [9//10 1//2 1//10; 1//10 1//2 9//10])
         c3 = ObservationChannel([:neg, :pos], [:no_action, :alert],
-                                [1 // 1 1 // 4; 0 // 1 3 // 4])
+                                [1//1 1//4; 0//1 3//4])
         @test eltype(c1) == Rational{Int}
 
         # Associativity: (c1 ; c2) ; c3 === c1 ; (c2 ; c3) in exact rational arithmetic
@@ -40,7 +40,7 @@ using ResilienceCore: ResilienceCore, CoarseningBound, ModelLedger, coarsening_b
         # Monoidal parallel_channels associativity & interchange law:
         # (c1 ; c2) ⊗ (a ; b) == (c1 ⊗ a) ; (c2 ⊗ b)
         a = occupancy_channel(1 // 2, 1)
-        b = ObservationChannel([:d0, :d1], [:clear, :flag], [1 // 1 1 // 3; 0 // 1 2 // 3])
+        b = ObservationChannel([:d0, :d1], [:clear, :flag], [1//1 1//3; 0//1 2//3])
         @test parallel_channels(compose_channels(c1, c2), compose_channels(a, b)) ==
               compose_channels(parallel_channels(c1, a), parallel_channels(c2, b))
         # Parallel associativity (matrices identical!)
@@ -94,8 +94,8 @@ using ResilienceCore: ResilienceCore, CoarseningBound, ModelLedger, coarsening_b
 
         # Blackwell garbling data-processing inequality: I(Θ; G ∘ L) <= I(Θ; L)
         G = ObservationChannel(ch.observations, [:none, :some],
-                               [1 // 1 1 // 4 0 // 1 0 // 1;
-                                0 // 1 3 // 4 1 // 1 1 // 1])
+                               [1//1 1//4 0//1 0//1;
+                                0//1 3//4 1//1 1//1])
         garbled = compose_channels(ch, G)
         mi_fine = shannon_mutual_information(prior, ch)
         mi_coarse = shannon_mutual_information(prior, garbled)
@@ -114,7 +114,7 @@ using ResilienceCore: ResilienceCore, CoarseningBound, ModelLedger, coarsening_b
     @testset "EcologicalMonitoringFiniteKernelsExt exact parity" begin
         ch1 = occupancy_channel(3 // 4, 2; fp_rate=1 // 10)
         ch2 = ObservationChannel(ch1.observations, [:low, :high],
-                                 [1 // 1 1 // 2 0 // 1; 0 // 1 1 // 2 1 // 1];
+                                 [1//1 1//2 0//1; 0//1 1//2 1//1];
                                  state_name=:detections, obs_name=:alert)
         k1 = to_finite_kernel(ch1)
         k2 = FiniteKernel(ch2)
@@ -163,14 +163,67 @@ using ResilienceCore: ResilienceCore, CoarseningBound, ModelLedger, coarsening_b
 
         # Garbled experiment has strictly smaller EVSI (Blackwell's theorem!)
         G = ObservationChannel(ch.observations, [:neg, :pos],
-                               [1 // 1 1 // 3 0 // 1 0 // 1;
-                                0 // 1 2 // 3 1 // 1 1 // 1])
+                               [1//1 1//3 0//1 0//1;
+                                0//1 2//3 1//1 1//1])
         @test evsi(prob, to_experiment(compose_channels(ch, G))) <= val_evsi
 
         # survey_or_act works directly with to_experiment(ch)
         soa = survey_or_act(prob, exp_ch; action_costs=(; do_nothing=0, treat=50),
                             survey_cost=5)
         @test soa.choice in (:act_now, :survey)
+
+        # compare_channels_mi_evsi: concrete MI-vs-EVSI rank-reversal example!
+        # States (:absent, :low, :outbreak) with prior [2/5, 2/5, 1/5].
+        # Only :outbreak triggers :intervene (payoffs identical under :absent and :low).
+        # Channel A distinguishes :absent vs :low perfectly (MI = 0.8 bits) but never shifts
+        # the optimal decision (EVSI = 0.0). Channel B pools :absent & :low and detects
+        # :outbreak perfectly (MI = H(0.2) ≈ 0.7219 bits < 0.8, EVSI = EVPI = 18.0)!
+        rr_payoff = PayoffTable([:wait, :intervene], [:absent, :low, :outbreak],
+                                [100 100 0; 70 70 90])
+        rr_prob = DecisionProblem(rr_payoff,
+                                  FiniteBelief([:absent, :low, :outbreak],
+                                               [2 // 5, 2 // 5, 1 // 5]);
+                                  baseline=:wait)
+        ch_high_mi = ObservationChannel([:absent, :low, :outbreak], [:y1, :y2],
+                                        [1//1 0//1 1//2;
+                                         0//1 1//1 1//2])
+        ch_actionable = ObservationChannel([:absent, :low, :outbreak], [:safe, :alert],
+                                           [1//1 1//1 0//1;
+                                            0//1 0//1 1//1])
+        cmp = compare_channels_mi_evsi(rr_prob,
+                                       (; high_mi_irrelevant=ch_high_mi,
+                                        low_mi_actionable=ch_actionable))
+        @test length(cmp) == 2
+        @test cmp[1].channel === :low_mi_actionable
+        @test cmp[2].channel === :high_mi_irrelevant
+        @test cmp[2].mi > cmp[1].mi
+        @test isapprox(cmp[2].mi, 0.8; atol=1e-12)
+        @test cmp[1].evsi > cmp[2].evsi
+        @test isapprox(cmp[1].evsi, 18.0; atol=1e-12)
+        @test isapprox(cmp[2].evsi, 0.0; atol=1e-12)
+        @test isapprox(cmp[1].evpi_fraction, 1.0; atol=1e-12)
+        @test isapprox(cmp[2].evpi_fraction, 0.0; atol=1e-12)
+        @test cmp[1].mi_rank == 2 && cmp[1].evsi_rank == 1 && cmp[1].rank_reversal
+        @test cmp[2].mi_rank == 1 && cmp[2].evsi_rank == 2 && cmp[2].rank_reversal
+
+        # Costs re-rank ENBS cleanly, and Vector{Pair}/Dict/Vector{ObservationChannel}/nats work
+        cmp_cost = compare_channels_mi_evsi(rr_prob,
+                                            [:high_mi_irrelevant => ch_high_mi,
+                                             :low_mi_actionable => ch_actionable];
+                                            costs=(; high_mi_irrelevant=1.0,
+                                                   low_mi_actionable=25.0))
+        @test cmp_cost[1].channel === :high_mi_irrelevant
+        @test isapprox(cmp_cost[1].enbs, -1.0; atol=1e-12)
+        @test isapprox(cmp_cost[2].enbs, -7.0; atol=1e-12)
+
+        cmp_nats = compare_channels_mi_evsi(rr_prob, [ch_high_mi, ch_actionable];
+                                            costs=[0.0, 2.0], base=MathConstants.e)
+        @test cmp_nats[1].channel === :channel_2
+        @test isapprox(cmp_nats[2].mi, 0.8 * log(2.0); atol=1e-12)
+        cmp_dict = compare_channels_mi_evsi(rr_prob,
+                                            Dict(:a => ch_high_mi, :b => ch_actionable);
+                                            costs=Dict(:a => 0.0, :b => 0.0))
+        @test cmp_dict[1].channel === :b
 
         # Sample-based MonitoringStudyDesign for :occupancy, :multiscale_edna, :nmixture, :distance
         rng = Xoshiro(777)

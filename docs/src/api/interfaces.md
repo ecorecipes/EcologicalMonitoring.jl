@@ -14,6 +14,7 @@ to_finite_kernel
 from_finite_kernel
 to_experiment
 monitoring_study_design
+compare_channels_mi_evsi
 EcologicalMonitoringError
 MonitoringDomainError
 ConvergenceError

@@ -7,6 +7,7 @@ algebra.
 
 ```@docs
 optimal_occupancy_design
+OptimalEDNADesign
 optimal_edna_design
 baci_power
 trend_power

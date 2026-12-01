@@ -167,8 +167,39 @@ function _edna_single_site_fisher(ψ::Float64, θ::Float64, p::Float64, J::Int, 
 end
 
 """
+    OptimalEDNADesign
+
+Immutable optimal 3-level eDNA monitoring allocation returned by
+[`optimal_edna_design`](@ref).
+
+Fields:
+- `S::Int`: optimal number of surveyed sites.
+- `J::Int`: optimal number of water samples per site (`J ≥ 2`).
+- `K::Int`: optimal number of qPCR replicates per sample (`K ≥ 2`).
+- `expected_se::Float64`: asymptotic standard error `√Var(ψ̂)` from the exact 3-level
+  Fisher information matrix.
+- `asymptotic_var::Float64`: asymptotic variance `Var(ψ̂)` of the occupancy estimator.
+- `p_sample::Float64`: per-sample detection probability `θ (1 - (1 - p)^K)` at an occupied
+  site.
+- `p_site::Float64`: per-site cumulative detection probability `1 - (1 - p_sample)^J`.
+- `total_cost::Float64`: realised survey expenditure `S (c_site + J (c_sample + K c_pcr))`.
+- `candidates::Vector{NamedTuple}`: all evaluated identifiable `(J, K)` candidate designs.
+"""
+struct OptimalEDNADesign
+    S::Int
+    J::Int
+    K::Int
+    expected_se::Float64
+    asymptotic_var::Float64
+    p_sample::Float64
+    p_site::Float64
+    total_cost::Float64
+    candidates::Vector{NamedTuple}
+end
+
+"""
     optimal_edna_design(ψ, θ, p; budget, site_cost=10.0, sample_cost=3.0, pcr_cost=1.0,
-                        max_samples=8, max_pcrs=8) -> NamedTuple
+                        max_samples=8, max_pcrs=8) -> OptimalEDNADesign
 
 Find the optimal 3-level eDNA monitoring allocation `(S*, J*, K*)` (sites × water samples
 per site × qPCR replicates per sample) minimising the exact Fisher-information asymptotic
@@ -220,8 +251,8 @@ function optimal_edna_design(ψ::Real, θ::Real, p::Real;
         throw(DesignError(:optimal_edna_design,
                           "budget $B cannot afford any identifiable (J>=2, K>=2) eDNA design"))
     best = designs[best_idx]
-    return (; best.S, best.J, best.K, best.expected_se, best.asymptotic_var, best.p_sample,
-            best.p_site, best.total_cost, candidates=designs)
+    return OptimalEDNADesign(best.S, best.J, best.K, best.expected_se, best.asymptotic_var,
+                             best.p_sample, best.p_site, best.total_cost, designs)
 end
 
 # ==============================================================================
