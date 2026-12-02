@@ -14,13 +14,23 @@ const ROOT = normpath(joinpath(@__DIR__, ".."))
 const OUT = joinpath(ROOT, "test", "fixtures", "validation", "shared_inputs.json")
 
 function to_nested(M::AbstractMatrix)
-    return [Any[M[i, j] === missing ? nothing : M[i, j]
-                for j in axes(M, 2)] for i in axes(M, 1)]
+    return [
+        Any[
+            M[i, j] === missing ? nothing : M[i, j]
+                for j in axes(M, 2)
+        ] for i in axes(M, 1)
+    ]
 end
 
-function to_nested3(A::AbstractArray{T,3}) where {T}
-    return [[Any[A[i, j, k] === missing ? nothing : A[i, j, k]
-                 for k in axes(A, 3)] for j in axes(A, 2)] for i in axes(A, 1)]
+function to_nested3(A::AbstractArray{T, 3}) where {T}
+    return [
+        [
+            Any[
+                A[i, j, k] === missing ? nothing : A[i, j, k]
+                    for k in axes(A, 3)
+            ] for j in axes(A, 2)
+        ] for i in axes(A, 1)
+    ]
 end
 
 # Construct exact capture histories whose CJS m-array matches `released` and `recaptures`
@@ -76,46 +86,56 @@ function build_inputs()
     # 2. Single-season occupancy with site & visit covariates + missing visits
     rng2 = Xoshiro(202601)
     S2, K2 = 120, 4
-    hab = round.(randn(rng2, S2); digits=4)
-    eff = round.(randn(rng2, S2, K2); digits=4)
+    hab = round.(randn(rng2, S2); digits = 4)
+    eff = round.(randn(rng2, S2, K2); digits = 4)
     ψ2 = 1.0 ./ (1.0 .+ exp.(-(0.25 .+ 1.1 .* hab)))
     p2 = 1.0 ./ (1.0 .+ exp.(-(-0.15 .+ 0.75 .* eff)))
-    sim_occ_cov = simulate_occupancy(rng2, S2, K2, ψ2, p2; missing_prob=0.08)
+    sim_occ_cov = simulate_occupancy(rng2, S2, K2, ψ2, p2; missing_prob = 0.08)
 
     # 3. Royle & Link (2006) false-positive occupancy (200x5)
-    sim_fp = simulate_false_positive_occupancy(Xoshiro(202602), 200, 5, 0.45, 0.70, 0.08)
+    sim_fp = simulate_false_positive_occupancy(Xoshiro(202602), 200, 5, 0.45, 0.7, 0.08)
 
     # 4. Dynamic multi-season occupancy (120 sites x 4 seasons x 3 visits)
-    sim_dyn = simulate_dynamic_occupancy(Xoshiro(202603), 120, 4, 3, 0.60, 0.25, 0.20,
-                                         0.65)
+    sim_dyn = simulate_dynamic_occupancy(
+        Xoshiro(202603), 120, 4, 3, 0.6, 0.25, 0.2,
+        0.65
+    )
 
     # 5. N-mixture Poisson & NegBin (80 sites x 4 visits, K = 60)
-    sim_nm_p = simulate_nmixture(Xoshiro(202604), 80, 4, 5.0, 0.55; mixture=:poisson)
-    sim_nm_nb = simulate_nmixture(Xoshiro(202605), 80, 4, 4.5, 0.50; mixture=:negbin,
-                                  dispersion=2.5)
+    sim_nm_p = simulate_nmixture(Xoshiro(202604), 80, 4, 5.0, 0.55; mixture = :poisson)
+    sim_nm_nb = simulate_nmixture(
+        Xoshiro(202605), 80, 4, 4.5, 0.5; mixture = :negbin,
+        dispersion = 2.5
+    )
 
     # 6. Distance sampling: continuous multi-transect line survey (15 transects x 100 m, w = 20 m)
     eff_ds = fill(100.0, 15)
-    sim_ds = simulate_distance(Xoshiro(202606), 0.008, eff_ds, 20.0; survey_type=:line,
-                               key=:half_normal, sigma=8.5, area=10_000.0)
-    dists_rounded = round.(sim_ds.data.distances; digits=6)
+    sim_ds = simulate_distance(
+        Xoshiro(202606), 0.008, eff_ds, 20.0; survey_type = :line,
+        key = :half_normal, sigma = 8.5, area = 10_000.0
+    )
+    dists_rounded = round.(sim_ds.data.distances; digits = 6)
 
     # 7. Lebreton et al. (1992) European Dipper exact m-array + equivalent capture histories
     dip_rel = [22, 60, 78, 80, 88, 98]
-    dip_rec = [11 2 0 0 0 0;
-               0 24 1 0 0 0;
-               0 0 34 2 0 0;
-               0 0 0 45 1 2;
-               0 0 0 0 51 0;
-               0 0 0 0 0 52]
+    dip_rec = [
+        11 2 0 0 0 0;
+        0 24 1 0 0 0;
+        0 0 34 2 0 0;
+        0 0 0 45 1 2;
+        0 0 0 0 51 0;
+        0 0 0 0 0 52
+    ]
     dip_H = histories_from_marray(dip_rel, dip_rec)
 
     # 8. 2D Spatial Capture-Recapture (5x5 traps, buffer 2.0, spacing 0.5, K = 5)
     xs = collect(0.0:1.0:4.0)
     traps = reduce(vcat, [[x y] for y in xs for x in xs])
-    m = make_scr_mask(traps; buffer=2.0, spacing=0.5)
-    sim_scr = simulate_scr(Xoshiro(202607), traps, m.mask, m.pixel_area, 5, 1.8, 0.35,
-                           0.85)
+    m = make_scr_mask(traps; buffer = 2.0, spacing = 0.5)
+    sim_scr = simulate_scr(
+        Xoshiro(202607), traps, m.mask, m.pixel_area, 5, 1.8, 0.35,
+        0.85
+    )
 
     # 9. Multiscale 3-level eDNA occupancy (120 sites x 4 samples x 3 pcrs)
     sim_edna = simulate_multiscale_occupancy(Xoshiro(202608), 120, 4, 3, 0.55, 0.65, 0.75)
@@ -127,10 +147,10 @@ function build_inputs()
     alive = collect(1:180)
     for t in 1:T_op
         for id in alive
-            rand(rng_op) < 0.60 && (rows_op[id][t] = 1)
+            rand(rng_op) < 0.6 && (rows_op[id][t] = 1)
         end
         t == T_op && break
-        nxt = [id for id in alive if rand(rng_op) < 0.70]
+        nxt = [id for id in alive if rand(rng_op) < 0.7]
         for _ in 1:round(Int, 0.35 * length(alive))
             push!(rows_op, zeros(Int, T_op))
             push!(nxt, length(rows_op))
@@ -159,73 +179,97 @@ function build_inputs()
     rem_counts = [82, 48, 29, 17]
 
     # 13. Integrated Population Model (10 years, Poisson counts + adult/juv CMR + broods)
-    sim_ipm = simulate_ipm(Xoshiro(202611), 10; N0=140.0, phi_j=0.35, phi_a=0.68, f=2.2,
-                           p_cmr=0.65, fecundity_scale=0.5, count_model=:poisson,
-                           n_adults_marked=35, n_juveniles_marked=35, n_broods=20)
+    sim_ipm = simulate_ipm(
+        Xoshiro(202611), 10; N0 = 140.0, phi_j = 0.35, phi_a = 0.68, f = 2.2,
+        p_cmr = 0.65, fecundity_scale = 0.5, count_model = :poisson,
+        n_adults_marked = 35, n_juveniles_marked = 35, n_broods = 20
+    )
 
     # 14. BACI power & SPRT scenarios
     sprt_obs_bern = [0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0]
     sprt_obs_pois = [3, 5, 4, 6, 4, 5, 7, 3, 5, 6]
 
-    payload = Dict("provenance" => Dict("generator" => "validation/make_inputs.jl",
-                                        "seeds" => "Xoshiro(202601..202611)",
-                                        "note" => "Clean synthetic deterministic inputs plus published Lebreton (1992) Dipper m-array and MacKenzie (2002/2006) salamander sufficient totals; zero GPL R package datasets copied."),
-                   "salamander" => Dict("detections" => to_nested(Y_sal)),
-                   "occupancy_cov" =>
-                       Dict("detections" => to_nested(sim_occ_cov.detections),
-                            "habitat" => hab,
-                            "effort" => to_nested(eff)),
-                   "false_positive" => Dict("detections" => to_nested(sim_fp.detections)),
-                   "dynamic_occupancy" =>
-                       Dict("detections" => to_nested3(sim_dyn.detections)),
-                   "nmixture_poisson" =>
-                       Dict("counts" => to_nested(sim_nm_p.counts), "K" => 60),
-                   "nmixture_negbin" =>
-                       Dict("counts" => to_nested(sim_nm_nb.counts), "K" => 60),
-                   "distance_line" => Dict("distances" => dists_rounded,
-                                           "transect_ids" => sim_ds.data.transect_ids,
-                                           "effort" => eff_ds,
-                                           "truncation" => 20.0,
-                                           "area" => 10_000.0),
-                   "dipper_cjs" => Dict("released" => dip_rel,
-                                        "recaptures" => to_nested(dip_rec),
-                                        "histories" => to_nested(dip_H),
-                                        "flood" => [0.0, 1.0, 1.0, 0.0, 0.0, 0.0]),
-                   "scr_grid" => Dict("traps" => to_nested(traps),
-                                      "mask" => to_nested(m.mask),
-                                      "pixel_area" => m.pixel_area,
-                                      "n_occasions" => 5,
-                                      "captures" => to_nested3(sim_scr.captures),
-                                      "capture_counts" => to_nested(sim_scr.data.capture_counts)),
-                   "multiscale_edna" =>
-                       Dict("detections" => to_nested3(sim_edna.detections)),
-                   "open_cmr" => Dict("histories" => to_nested(H_open)),
-                   "closed_cmr_m0" => Dict("histories" => to_nested(H_m0)),
-                   "closed_cmr_mb" => Dict("histories" => to_nested(H_mb)),
-                   "removal" => Dict("counts" => rem_counts),
-                   "ipm" => Dict("counts" => Float64.(sim_ipm.data.counts),
-                                 "adult_released" => sim_ipm.data.adult_cmr.released,
-                                 "adult_recaptures" =>
-                                     to_nested(sim_ipm.data.adult_cmr.recaptures),
-                                 "juvenile_released" => sim_ipm.data.juvenile_cmr.released,
-                                 "juvenile_recaptures" =>
-                                     to_nested(sim_ipm.data.juvenile_cmr.recaptures),
-                                 "broods" => sim_ipm.data.broods,
-                                 "offspring" => sim_ipm.data.offspring,
-                                 "fecundity_scale" => 0.5),
-                   "baci_sprt" =>
-                       Dict("baci" => Dict("effect_size" => 1.5, "sigma_obs" => 1.2,
-                                           "sigma_site" => 1.8,
-                                           "n_control" => 10, "n_impact" => 10, "n_before" => 4,
-                                           "n_after" => 4, "alpha" => 0.05),
-                            "sprt_bern" =>
-                                Dict("observations" => sprt_obs_bern, "h0" => 0.10,
-                                     "h1" => 0.45,
-                                     "alpha" => 0.05, "beta" => 0.10),
-                            "sprt_pois" =>
-                                Dict("observations" => sprt_obs_pois, "h0" => 2.5,
-                                     "h1" => 5.0,
-                                     "alpha" => 0.05, "beta" => 0.10)))
+    payload = Dict(
+        "provenance" => Dict(
+            "generator" => "validation/make_inputs.jl",
+            "seeds" => "Xoshiro(202601..202611)",
+            "note" => "Clean synthetic deterministic inputs plus published Lebreton (1992) Dipper m-array and MacKenzie (2002/2006) salamander sufficient totals; zero GPL R package datasets copied."
+        ),
+        "salamander" => Dict("detections" => to_nested(Y_sal)),
+        "occupancy_cov" =>
+            Dict(
+            "detections" => to_nested(sim_occ_cov.detections),
+            "habitat" => hab,
+            "effort" => to_nested(eff)
+        ),
+        "false_positive" => Dict("detections" => to_nested(sim_fp.detections)),
+        "dynamic_occupancy" =>
+            Dict("detections" => to_nested3(sim_dyn.detections)),
+        "nmixture_poisson" =>
+            Dict("counts" => to_nested(sim_nm_p.counts), "K" => 60),
+        "nmixture_negbin" =>
+            Dict("counts" => to_nested(sim_nm_nb.counts), "K" => 60),
+        "distance_line" => Dict(
+            "distances" => dists_rounded,
+            "transect_ids" => sim_ds.data.transect_ids,
+            "effort" => eff_ds,
+            "truncation" => 20.0,
+            "area" => 10_000.0
+        ),
+        "dipper_cjs" => Dict(
+            "released" => dip_rel,
+            "recaptures" => to_nested(dip_rec),
+            "histories" => to_nested(dip_H),
+            "flood" => [0.0, 1.0, 1.0, 0.0, 0.0, 0.0]
+        ),
+        "scr_grid" => Dict(
+            "traps" => to_nested(traps),
+            "mask" => to_nested(m.mask),
+            "pixel_area" => m.pixel_area,
+            "n_occasions" => 5,
+            "captures" => to_nested3(sim_scr.captures),
+            "capture_counts" => to_nested(sim_scr.data.capture_counts)
+        ),
+        "multiscale_edna" =>
+            Dict("detections" => to_nested3(sim_edna.detections)),
+        "open_cmr" => Dict("histories" => to_nested(H_open)),
+        "closed_cmr_m0" => Dict("histories" => to_nested(H_m0)),
+        "closed_cmr_mb" => Dict("histories" => to_nested(H_mb)),
+        "removal" => Dict("counts" => rem_counts),
+        "ipm" => Dict(
+            "counts" => Float64.(sim_ipm.data.counts),
+            "adult_released" => sim_ipm.data.adult_cmr.released,
+            "adult_recaptures" =>
+                to_nested(sim_ipm.data.adult_cmr.recaptures),
+            "juvenile_released" => sim_ipm.data.juvenile_cmr.released,
+            "juvenile_recaptures" =>
+                to_nested(sim_ipm.data.juvenile_cmr.recaptures),
+            "broods" => sim_ipm.data.broods,
+            "offspring" => sim_ipm.data.offspring,
+            "fecundity_scale" => 0.5
+        ),
+        "baci_sprt" =>
+            Dict(
+            "baci" => Dict(
+                "effect_size" => 1.5, "sigma_obs" => 1.2,
+                "sigma_site" => 1.8,
+                "n_control" => 10, "n_impact" => 10, "n_before" => 4,
+                "n_after" => 4, "alpha" => 0.05
+            ),
+            "sprt_bern" =>
+                Dict(
+                "observations" => sprt_obs_bern, "h0" => 0.1,
+                "h1" => 0.45,
+                "alpha" => 0.05, "beta" => 0.1
+            ),
+            "sprt_pois" =>
+                Dict(
+                "observations" => sprt_obs_pois, "h0" => 2.5,
+                "h1" => 5.0,
+                "alpha" => 0.05, "beta" => 0.1
+            )
+        )
+    )
     mkpath(dirname(OUT))
     open(OUT, "w") do io
         return JSON.print(io, payload, 2)

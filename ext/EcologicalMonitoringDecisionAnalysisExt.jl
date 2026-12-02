@@ -14,43 +14,53 @@ Bridge from `EcologicalMonitoring` to `DecisionAnalysis`:
 module EcologicalMonitoringDecisionAnalysisExt
 
 using DecisionAnalysis: DecisionAnalysis, AbstractStudyDesign, DecisionProblem, Experiment,
-                        FiniteBelief, PointBelief, evpi, evsi, probabilities,
-                        simulate_study, study_loglikelihood
+    FiniteBelief, PointBelief, evpi, evsi, probabilities,
+    simulate_study, study_loglikelihood
 using Distributions: Binomial, Poisson
 using EcologicalMonitoring: EcologicalMonitoring, MonitoringDomainError, ObservationChannel,
-                            _channel_default_atol, _xlogy, shannon_mutual_information
+    _channel_default_atol, _xlogy, shannon_mutual_information
 using Random: AbstractRNG
 using SpecialFunctions: erf, loggamma
 
-function DecisionAnalysis.Experiment(ch::ObservationChannel{T}; cost::Real=0,
-                                     atol::Real=_channel_default_atol(T)) where {T<:Real}
-    return Experiment(ch.likelihood; signals=ch.observations, states=ch.states, cost, atol)
+function DecisionAnalysis.Experiment(
+        ch::ObservationChannel{T}; cost::Real = 0,
+        atol::Real = _channel_default_atol(T)
+    ) where {T <: Real}
+    return Experiment(ch.likelihood; signals = ch.observations, states = ch.states, cost, atol)
 end
 
-function _to_experiment(ch::ObservationChannel{T}; cost::Real=0,
-                        atol::Real=_channel_default_atol(T)) where {T<:Real}
+function _to_experiment(
+        ch::ObservationChannel{T}; cost::Real = 0,
+        atol::Real = _channel_default_atol(T)
+    ) where {T <: Real}
     return Experiment(ch; cost, atol)
 end
 
 function _normalize_channels(channels)
     if channels isa NamedTuple
         names = Symbol[Symbol(k) for k in keys(channels)]
-        chs = ObservationChannel[v isa ObservationChannel ? v :
-                                 throw(ArgumentError("channel :$k must be an ObservationChannel, got $(typeof(v))"))
-                                 for (k, v) in pairs(channels)]
+        chs = ObservationChannel[
+            v isa ObservationChannel ? v :
+                throw(ArgumentError("channel :$k must be an ObservationChannel, got $(typeof(v))"))
+                for (k, v) in pairs(channels)
+        ]
         return names, chs
     elseif channels isa AbstractDict
         ks = sort!(Symbol[Symbol(k) for k in keys(channels)])
-        lookup = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in pairs(channels))
-        chs = ObservationChannel[lookup[k] isa ObservationChannel ? lookup[k] :
-                                 throw(ArgumentError("channel :$k must be an ObservationChannel, got $(typeof(lookup[k]))"))
-                                 for k in ks]
+        lookup = Dict{Symbol, Any}(Symbol(k) => v for (k, v) in pairs(channels))
+        chs = ObservationChannel[
+            lookup[k] isa ObservationChannel ? lookup[k] :
+                throw(ArgumentError("channel :$k must be an ObservationChannel, got $(typeof(lookup[k]))"))
+                for k in ks
+        ]
         return ks, chs
     elseif channels isa AbstractVector{<:Pair}
         names = Symbol[Symbol(first(p)) for p in channels]
-        chs = ObservationChannel[last(p) isa ObservationChannel ? last(p) :
-                                 throw(ArgumentError("channel :$(first(p)) must be an ObservationChannel, got $(typeof(last(p)))"))
-                                 for p in channels]
+        chs = ObservationChannel[
+            last(p) isa ObservationChannel ? last(p) :
+                throw(ArgumentError("channel :$(first(p)) must be an ObservationChannel, got $(typeof(last(p)))"))
+                for p in channels
+        ]
         return names, chs
     elseif channels isa AbstractVector{<:ObservationChannel}
         names = Symbol[Symbol(:channel_, i) for i in eachindex(channels)]
@@ -88,7 +98,7 @@ function _resolve_channel_costs(names::Vector{Symbol}, costs)
         end
         return out
     elseif costs isa AbstractDict
-        lookup = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in pairs(costs))
+        lookup = Dict{Symbol, Any}(Symbol(k) => v for (k, v) in pairs(costs))
         out = Vector{Float64}(undef, K)
         for (i, nm) in enumerate(names)
             haskey(lookup, nm) ||
@@ -104,7 +114,7 @@ function _resolve_channel_costs(names::Vector{Symbol}, costs)
     end
 end
 
-function _desc_competition_ranks(vals::Vector{Float64}; tol::Float64=1e-12)
+function _desc_competition_ranks(vals::Vector{Float64}; tol::Float64 = 1.0e-12)
     n = length(vals)
     ranks = Vector{Int}(undef, n)
     for i in 1:n
@@ -120,8 +130,10 @@ function _desc_competition_ranks(vals::Vector{Float64}; tol::Float64=1e-12)
     return ranks
 end
 
-function _compare_channels_mi_evsi(problem::DecisionProblem, channels;
-                                   costs=nothing, base::Real=2.0)
+function _compare_channels_mi_evsi(
+        problem::DecisionProblem, channels;
+        costs = nothing, base::Real = 2.0
+    )
     names, chs = _normalize_channels(channels)
     isempty(names) && throw(ArgumentError("channels must be non-empty"))
     allunique(names) || throw(ArgumentError("channel names must be distinct, got $names"))
@@ -145,7 +157,7 @@ function _compare_channels_mi_evsi(problem::DecisionProblem, channels;
 
     for i in 1:K
         ch = chs[i]
-        exp_i = _to_experiment(ch; cost=cost_vec[i])
+        exp_i = _to_experiment(ch; cost = cost_vec[i])
         evsi_i = Float64(evsi(problem, exp_i))
         mi_i = shannon_mutual_information(prior, ch; base)
         evsis[i] = evsi_i
@@ -157,11 +169,15 @@ function _compare_channels_mi_evsi(problem::DecisionProblem, channels;
     mi_ranks = _desc_competition_ranks(mis)
     evsi_ranks = _desc_competition_ranks(evsis)
 
-    rows = NamedTuple[(; channel=names[i], mi=mis[i], evsi=evsis[i], cost=cost_vec[i],
-                       enbs=enbss[i], evpi_fraction=evpi_fracs[i], mi_rank=mi_ranks[i],
-                       evsi_rank=evsi_ranks[i],
-                       rank_reversal=(mi_ranks[i] != evsi_ranks[i])) for i in 1:K]
-    sort!(rows; by=r -> (-r.enbs, -r.evsi))
+    rows = NamedTuple[
+        (;
+            channel = names[i], mi = mis[i], evsi = evsis[i], cost = cost_vec[i],
+            enbs = enbss[i], evpi_fraction = evpi_fracs[i], mi_rank = mi_ranks[i],
+            evsi_rank = evsi_ranks[i],
+            rank_reversal = (mi_ranks[i] != evsi_ranks[i]),
+        ) for i in 1:K
+    ]
+    sort!(rows; by = r -> (-r.enbs, -r.evsi))
     return rows
 end
 
@@ -185,52 +201,80 @@ function _monitoring_study_design(kind::Symbol; kwargs...)
         sites = Int(get(kw, :sites, 20))
         visits = Int(get(kw, :visits, 3))
         (sites >= 1 && visits >= 1) ||
-            throw(MonitoringDomainError(:sites, (sites, visits),
-                                        "sites and visits must be >= 1"))
+            throw(
+            MonitoringDomainError(
+                :sites, (sites, visits),
+                "sites and visits must be >= 1"
+            )
+        )
         occ = Symbol(get(kw, :occupancy, :psi))
         det = Symbol(get(kw, :detection, :p))
-        return MonitoringStudyDesign(:occupancy, (; occupancy=occ, detection=det),
-                                     (; sites, visits))
+        return MonitoringStudyDesign(
+            :occupancy, (; occupancy = occ, detection = det),
+            (; sites, visits)
+        )
     elseif kind === :multiscale_edna
         sites = Int(get(kw, :sites, 20))
         samples = Int(get(kw, :samples, 3))
         pcrs = Int(get(kw, :pcrs, 3))
         (sites >= 1 && samples >= 1 && pcrs >= 1) ||
-            throw(MonitoringDomainError(:sites, (sites, samples, pcrs),
-                                        "sites, samples, and pcrs must be >= 1"))
+            throw(
+            MonitoringDomainError(
+                :sites, (sites, samples, pcrs),
+                "sites, samples, and pcrs must be >= 1"
+            )
+        )
         occ = Symbol(get(kw, :occupancy, :psi))
         avail = Symbol(get(kw, :availability, :theta))
         det = Symbol(get(kw, :detection, :p))
-        return MonitoringStudyDesign(:multiscale_edna,
-                                     (; occupancy=occ, availability=avail, detection=det),
-                                     (; sites, samples, pcrs))
+        return MonitoringStudyDesign(
+            :multiscale_edna,
+            (; occupancy = occ, availability = avail, detection = det),
+            (; sites, samples, pcrs)
+        )
     elseif kind === :nmixture
         sites = Int(get(kw, :sites, 20))
         visits = Int(get(kw, :visits, 3))
         (sites >= 1 && visits >= 1) ||
-            throw(MonitoringDomainError(:sites, (sites, visits),
-                                        "sites and visits must be >= 1"))
+            throw(
+            MonitoringDomainError(
+                :sites, (sites, visits),
+                "sites and visits must be >= 1"
+            )
+        )
         ab = Symbol(get(kw, :abundance, :lambda))
         det = Symbol(get(kw, :detection, :p))
-        return MonitoringStudyDesign(:nmixture, (; abundance=ab, detection=det),
-                                     (; sites, visits))
+        return MonitoringStudyDesign(
+            :nmixture, (; abundance = ab, detection = det),
+            (; sites, visits)
+        )
     elseif kind === :distance
         effort = Float64(get(kw, :effort, 10.0))
         truncation = Float64(get(kw, :truncation, 20.0))
         survey_type = Symbol(get(kw, :survey_type, :line))
         (effort > 0 && truncation > 0) ||
-            throw(MonitoringDomainError(:effort, (effort, truncation),
-                                        "effort and truncation must be positive"))
+            throw(
+            MonitoringDomainError(
+                :effort, (effort, truncation),
+                "effort and truncation must be positive"
+            )
+        )
         survey_type in (:line, :point) ||
             throw(ArgumentError("survey_type must be :line or :point"))
         dens = Symbol(get(kw, :density, :density))
         sig = get(kw, :sigma, :sigma)
         sig_val = sig isa Real ? Float64(sig) : Symbol(sig)
-        return MonitoringStudyDesign(:distance, (; density=dens, sigma=sig_val),
-                                     (; effort, truncation, survey_type))
+        return MonitoringStudyDesign(
+            :distance, (; density = dens, sigma = sig_val),
+            (; effort, truncation, survey_type)
+        )
     else
-        throw(ArgumentError("unsupported monitoring study kind :$kind; " *
-                            "expected :occupancy, :multiscale_edna, :nmixture, or :distance"))
+        throw(
+            ArgumentError(
+                "unsupported monitoring study kind :$kind; " *
+                    "expected :occupancy, :multiscale_edna, :nmixture, or :distance"
+            )
+        )
     end
 end
 
@@ -243,8 +287,8 @@ function DecisionAnalysis._study_parameters(d::MonitoringStudyDesign)
         return Symbol[d.params.abundance, d.params.detection]
     else # :distance
         return d.params.sigma isa Symbol ?
-               Symbol[d.params.density, d.params.sigma] :
-               Symbol[d.params.density]
+            Symbol[d.params.density, d.params.sigma] :
+            Symbol[d.params.density]
     end
 end
 
@@ -254,7 +298,7 @@ function _draw_prob(θ, name::Symbol)
 end
 
 function _draw_pos(θ, name::Symbol)
-    return max(Float64(getproperty(θ, name)), 1e-12)
+    return max(Float64(getproperty(θ, name)), 1.0e-12)
 end
 
 function DecisionAnalysis.simulate_study(rng::AbstractRNG, d::MonitoringStudyDesign, θ)
@@ -274,7 +318,7 @@ function DecisionAnalysis.simulate_study(rng::AbstractRNG, d::MonitoringStudyDes
                 end
             end
         end
-        return (; sites_detected=s_det, total_detections=d_tot)
+        return (; sites_detected = s_det, total_detections = d_tot)
     elseif d.kind === :multiscale_edna
         S = d.settings.sites
         J = d.settings.samples
@@ -305,8 +349,10 @@ function DecisionAnalysis.simulate_study(rng::AbstractRNG, d::MonitoringStudyDes
                 end
             end
         end
-        return (; sites_detected=s_det, positive_samples=pos_samples,
-                positive_pcrs=pos_pcrs)
+        return (;
+            sites_detected = s_det, positive_samples = pos_samples,
+            positive_pcrs = pos_pcrs,
+        )
     elseif d.kind === :nmixture
         S = d.settings.sites
         J = d.settings.visits
@@ -325,7 +371,7 @@ function DecisionAnalysis.simulate_study(rng::AbstractRNG, d::MonitoringStudyDes
             site_sum > 0 && (s_det += 1)
             total_c += site_sum
         end
-        return (; sites_detected=s_det, total_count=total_c)
+        return (; sites_detected = s_det, total_count = total_c)
     else # :distance (half-normal exact rejection sampling)
         L = d.settings.effort
         w = d.settings.truncation
@@ -344,7 +390,7 @@ function DecisionAnalysis.simulate_study(rng::AbstractRNG, d::MonitoringStudyDes
                 s2 += x * x
             end
         end
-        return (; n_detected=n_det, sum_dist_sq=s2)
+        return (; n_detected = n_det, sum_dist_sq = s2)
     end
 end
 
@@ -359,7 +405,7 @@ function DecisionAnalysis.study_loglikelihood(d::MonitoringStudyDesign, data, θ
         s0 = S - s1
         p0 = (1.0 - ψ) + ψ * (1.0 - p)^K
         return _xlogy(s0, p0) + _xlogy(s1, ψ) + _xlogy(dt, p) +
-               _xlogy(K * s1 - dt, 1.0 - p)
+            _xlogy(K * s1 - dt, 1.0 - p)
     elseif d.kind === :multiscale_edna
         S = d.settings.sites
         J = d.settings.samples
@@ -374,7 +420,7 @@ function DecisionAnalysis.study_loglikelihood(d::MonitoringStudyDesign, data, θ
         q0 = (1.0 - θa) + θa * (1.0 - p)^K
         p_site0 = (1.0 - ψ) + ψ * q0^J
         return _xlogy(s0, p_site0) + _xlogy(s1, ψ) + _xlogy(J * s1 - a_tot, q0) +
-               _xlogy(a_tot, θa) + _xlogy(b_tot, p) + _xlogy(K * a_tot - b_tot, 1.0 - p)
+            _xlogy(a_tot, θa) + _xlogy(b_tot, p) + _xlogy(K * a_tot - b_tot, 1.0 - p)
     elseif d.kind === :nmixture
         S = d.settings.sites
         J = d.settings.visits
@@ -396,11 +442,11 @@ function DecisionAnalysis.study_loglikelihood(d::MonitoringStudyDesign, data, θ
             return tc == 0 ? ll_s : -Inf
         end
         # Normal / Gamma approximation to conditional sum of s1 positive compound-Poisson sites
-        μ_pos = (J * λ * p) / max(p_nz, 1e-15)
+        μ_pos = (J * λ * p) / max(p_nz, 1.0e-15)
         # Var(Y_i) = λ J p (1 + (J - 1) p); E[Y_i^2 | Y_i > 0] = (Var(Y_i) + (J λ p)^2) / p_nz
         var_uncond = λ * J * p * (1.0 + (J - 1) * p)
-        e2_pos = (var_uncond + (J * λ * p)^2) / max(p_nz, 1e-15)
-        var_pos = max(e2_pos - μ_pos^2, 1e-6)
+        e2_pos = (var_uncond + (J * λ * p)^2) / max(p_nz, 1.0e-15)
+        var_pos = max(e2_pos - μ_pos^2, 1.0e-6)
         μ_tot = s1 * μ_pos
         v_tot = s1 * var_pos
         return ll_s - 0.5 * log(v_tot) - 0.5 * (tc - μ_tot)^2 / v_tot

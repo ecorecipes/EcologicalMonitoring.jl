@@ -38,15 +38,19 @@ struct ConvergenceError <: EcologicalMonitoringError
     iterations::Int
     gradient_norm::Float64
     detail::String
-    function ConvergenceError(model::Symbol, iterations::Integer, gradient_norm::Real,
-                              detail::AbstractString)
+    function ConvergenceError(
+            model::Symbol, iterations::Integer, gradient_norm::Real,
+            detail::AbstractString
+        )
         return new(model, Int(iterations), Float64(gradient_norm), String(detail))
     end
 end
 
 function Base.showerror(io::IO, e::ConvergenceError)
-    print(io, "ConvergenceError(", e.model, ", iterations=", e.iterations,
-          ", gradient_norm=", round(e.gradient_norm; sigdigits=4), "): ", e.detail)
+    print(
+        io, "ConvergenceError(", e.model, ", iterations=", e.iterations,
+        ", gradient_norm=", round(e.gradient_norm; sigdigits = 4), "): ", e.detail
+    )
     return nothing
 end
 
@@ -80,17 +84,21 @@ struct MissingMonitoringExtensionError <: EcologicalMonitoringError
     operation::Symbol
     package::Symbol
     detail::String
-    function MissingMonitoringExtensionError(operation::Symbol, package::Symbol,
-                                             detail::AbstractString="")
+    function MissingMonitoringExtensionError(
+            operation::Symbol, package::Symbol,
+            detail::AbstractString = ""
+        )
         msg = isempty(detail) ?
-              "load `$package` (`using $package`) before calling `$operation`" :
-              String(detail)
+            "load `$package` (`using $package`) before calling `$operation`" :
+            String(detail)
         return new(operation, package, msg)
     end
 end
 
 function Base.showerror(io::IO, e::MissingMonitoringExtensionError)
-    print(io, "MissingMonitoringExtensionError(", e.operation, " requires ", e.package,
-          "): ", e.detail)
+    print(
+        io, "MissingMonitoringExtensionError(", e.operation, " requires ", e.package,
+        "): ", e.detail
+    )
     return nothing
 end

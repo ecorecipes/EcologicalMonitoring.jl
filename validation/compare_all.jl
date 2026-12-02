@@ -12,7 +12,7 @@ pref = JSON.parsefile(joinpath(FIX, "py_monitoring_reference.json"))
 
 function json_mat_int(rows)
     nr, nc = length(rows), length(rows[1])
-    M = Matrix{Union{Missing,Int}}(undef, nr, nc)
+    M = Matrix{Union{Missing, Int}}(undef, nr, nc)
     for i in 1:nr, j in 1:nc
         M[i, j] = rows[i][j] === nothing ? missing : Int(rows[i][j])
     end
@@ -30,7 +30,7 @@ end
 
 function json_arr3_int(slices)
     d1, d2, d3 = length(slices), length(slices[1]), length(slices[1][1])
-    A = Array{Union{Missing,Int},3}(undef, d1, d2, d3)
+    A = Array{Union{Missing, Int}, 3}(undef, d1, d2, d3)
     for i in 1:d1, j in 1:d2, k in 1:d3
         A[i, j, k] = slices[i][j][k] === nothing ? missing : Int(slices[i][j][k])
     end
@@ -39,7 +39,7 @@ end
 
 function row(name, jl, ref)
     diff = abs(jl - ref)
-    @printf("  %-36s  JL = %12.6f  REF = %12.6f  |diff| = %.2e\n", name, jl, ref, diff)
+    return @printf("  %-36s  JL = %12.6f  REF = %12.6f  |diff| = %.2e\n", name, jl, ref, diff)
 end
 
 println("=== R: unmarked::occu (salamander) ===")
@@ -56,7 +56,7 @@ println("\n=== R: unmarked::occu (covariates + missing) ===")
 y_cov = json_mat_int(inp["occupancy_cov"]["detections"])
 hab = Float64.(inp["occupancy_cov"]["habitat"])
 eff = json_mat_float(inp["occupancy_cov"]["effort"])
-f_cov = fit_occupancy(OccupancyData(y_cov; site_covariates=hab, obs_covariates=eff))
+f_cov = fit_occupancy(OccupancyData(y_cov; site_covariates = hab, obs_covariates = eff))
 rc = rref["occu_covariates"]
 for (i, nm) in enumerate(["psi_int", "psi_hab", "p_int", "p_eff"])
     row(nm, f_cov.coef[i], rc["coef"][i])
@@ -90,8 +90,10 @@ row("p_se", f_dyn.p_se[1], rd["p_se"])
 row("loglik", f_dyn.loglik, rd["loglik"])
 
 println("\n=== R: unmarked::pcount (Poisson, K=60) ===")
-f_nmp = fit_nmixture(json_mat_int(inp["nmixture_poisson"]["counts"]); mixture=:poisson,
-                     K=inp["nmixture_poisson"]["K"])
+f_nmp = fit_nmixture(
+    json_mat_int(inp["nmixture_poisson"]["counts"]); mixture = :poisson,
+    K = inp["nmixture_poisson"]["K"]
+)
 rnp = rref["pcount_poisson"]
 row("lambda", f_nmp.mean_lambda, rnp["lambda"])
 row("lambda_se", f_nmp.mean_lambda_se, rnp["lambda_se"])
@@ -99,12 +101,16 @@ row("p", f_nmp.mean_p, rnp["p"])
 row("p_se", f_nmp.mean_p_se, rnp["p_se"])
 row("loglik", f_nmp.loglik, rnp["loglik"])
 row("total_eb_N", f_nmp.total_abundance, rnp["total_abundance"])
-row("max |eb_N - bup|", maximum(abs.(f_nmp.eb_abundance .- Float64.(rnp["eb_abundance"]))),
-    0.0)
+row(
+    "max |eb_N - bup|", maximum(abs.(f_nmp.eb_abundance .- Float64.(rnp["eb_abundance"]))),
+    0.0
+)
 
 println("\n=== R: unmarked::pcount (NegBin, K=60) ===")
-f_nmb = fit_nmixture(json_mat_int(inp["nmixture_negbin"]["counts"]); mixture=:negbin,
-                     K=inp["nmixture_negbin"]["K"])
+f_nmb = fit_nmixture(
+    json_mat_int(inp["nmixture_negbin"]["counts"]); mixture = :negbin,
+    K = inp["nmixture_negbin"]["K"]
+)
 rnb = rref["pcount_negbin"]
 row("lambda", f_nmb.mean_lambda, rnb["lambda"])
 row("lambda_se", f_nmb.mean_lambda_se, rnb["lambda_se"])
@@ -113,17 +119,21 @@ row("p_se", f_nmb.mean_p_se, rnb["p_se"])
 row("dispersion", f_nmb.dispersion, rnb["dispersion"])
 row("loglik", f_nmb.loglik, rnb["loglik"])
 row("total_eb_N", f_nmb.total_abundance, rnb["total_abundance"])
-row("max |eb_N - bup|", maximum(abs.(f_nmb.eb_abundance .- Float64.(rnb["eb_abundance"]))),
-    0.0)
+row(
+    "max |eb_N - bup|", maximum(abs.(f_nmb.eb_abundance .- Float64.(rnb["eb_abundance"]))),
+    0.0
+)
 
 println("\n=== R: Distance::ds (half-normal & hazard-rate) ===")
 ds_in = inp["distance_line"]
-ddata = DistanceData(Float64.(ds_in["distances"]); survey_type=:line,
-                     truncation=Float64(ds_in["truncation"]),
-                     effort=Float64.(ds_in["effort"]),
-                     transect_ids=Int.(ds_in["transect_ids"]),
-                     area=Float64(ds_in["area"]))
-f_hn = fit_distance(ddata; key=:half_normal)
+ddata = DistanceData(
+    Float64.(ds_in["distances"]); survey_type = :line,
+    truncation = Float64(ds_in["truncation"]),
+    effort = Float64.(ds_in["effort"]),
+    transect_ids = Int.(ds_in["transect_ids"]),
+    area = Float64(ds_in["area"])
+)
+f_hn = fit_distance(ddata; key = :half_normal)
 rhn = rref["distance_half_normal"]
 row("hn: sigma", f_hn.key_params.sigma, rhn["sigma"])
 row("hn: p_a", f_hn.p_a, rhn["p_a"])
@@ -133,7 +143,7 @@ row("hn: density", f_hn.density, rhn["density"])
 row("hn: density_se", f_hn.density_se, rhn["density_se"])
 row("hn: loglik", f_hn.loglik, rhn["loglik"])
 
-f_hr = fit_distance(ddata; key=:hazard_rate)
+f_hr = fit_distance(ddata; key = :hazard_rate)
 rhr = rref["distance_hazard_rate"]
 row("hr: sigma", f_hr.key_params.sigma, rhr["sigma"])
 row("hr: shape", f_hr.key_params.shape, rhr["shape"])
@@ -145,16 +155,18 @@ row("hr: density_se", f_hr.density_se, rhr["density_se"])
 row("hr: loglik", f_hr.loglik, rhr["loglik"])
 
 println("\n=== R: marked::crm (Lebreton 1992 Dipper CJS) ===")
-dip = CaptureHistoryData(Int.(inp["dipper_cjs"]["released"]),
-                         Int.(json_mat_int(inp["dipper_cjs"]["recaptures"])))
-f_dc = fit_cjs(dip; phi=:constant, p=:constant)
+dip = CaptureHistoryData(
+    Int.(inp["dipper_cjs"]["released"]),
+    Int.(json_mat_int(inp["dipper_cjs"]["recaptures"]))
+)
+f_dc = fit_cjs(dip; phi = :constant, p = :constant)
 rdc = rref["cjs_dipper_const"]
 row("const: phi", f_dc.phi[1], rdc["phi"])
 row("const: phi_se", f_dc.phi_se[1], rdc["phi_se"])
 row("const: p", f_dc.p[1], rdc["p"])
 row("const: p_se", f_dc.p_se[1], rdc["p_se"])
 
-f_df = fit_cjs(dip; phi=Float64.(inp["dipper_cjs"]["flood"]), p=:constant)
+f_df = fit_cjs(dip; phi = Float64.(inp["dipper_cjs"]["flood"]), p = :constant)
 rdf = rref["cjs_dipper_flood"]
 row("flood: phi_normal", f_df.phi[1], rdf["phi_normal"])
 row("flood: phi_normal_se", f_df.phi_se[1], rdf["phi_normal_se"])
@@ -162,15 +174,19 @@ row("flood: phi_flood", f_df.phi[2], rdf["phi_flood"])
 row("flood: phi_flood_se", f_df.phi_se[2], rdf["phi_flood_se"])
 row("flood: p", f_df.p[1], rdf["p"])
 row("flood: p_se", f_df.p_se[1], rdf["p_se"])
-row("delta_neg2lnl (const - flood)", 2 * (f_df.loglik - f_dc.loglik),
-    rdc["neg2lnl"] - rdf["neg2lnl"])
+row(
+    "delta_neg2lnl (const - flood)", 2 * (f_df.loglik - f_dc.loglik),
+    rdc["neg2lnl"] - rdf["neg2lnl"]
+)
 
 println("\n=== R: secr::secr.fit (2D SCR, detectfn='HHN') ===")
 sc_in = inp["scr_grid"]
-sdata = SCRData(Int.(json_arr3_int(sc_in["captures"])),
-                json_mat_float(sc_in["traps"]),
-                json_mat_float(sc_in["mask"]),
-                Float64(sc_in["pixel_area"]))
+sdata = SCRData(
+    Int.(json_arr3_int(sc_in["captures"])),
+    json_mat_float(sc_in["traps"]),
+    json_mat_float(sc_in["mask"]),
+    Float64(sc_in["pixel_area"])
+)
 f_scr = fit_scr(sdata)
 rsc = rref["scr_hhn"]
 row("D (per unit^2)", f_scr.density, rsc["density_per_unit_sq"])
@@ -219,7 +235,7 @@ row("popan: p_se", f_pop.p_se[1], ppop["p_se"])
 row("popan: max |b - ref|", maximum(abs.(f_pop.b .- Float64.(ppop["b"]))), 0.0)
 row("popan: loglik", f_pop.loglik, ppop["loglik"])
 
-f_m0 = fit_closed_cmr(Int.(json_mat_int(inp["closed_cmr_m0"]["histories"])); model=:M0)
+f_m0 = fit_closed_cmr(Int.(json_mat_int(inp["closed_cmr_m0"]["histories"])); model = :M0)
 pm0 = pref["closed_cmr_m0"]
 row("M0: N", f_m0.N, pm0["N"])
 row("M0: N_se", f_m0.N_se, pm0["N_se"])
@@ -229,7 +245,7 @@ row("M0: p", f_m0.p[1], pm0["p"])
 row("M0: p_se", f_m0.p_se[1], pm0["p_se"])
 row("M0: loglik", f_m0.loglik, pm0["loglik"])
 
-f_mb = fit_closed_cmr(Int.(json_mat_int(inp["closed_cmr_mb"]["histories"])); model=:Mb)
+f_mb = fit_closed_cmr(Int.(json_mat_int(inp["closed_cmr_mb"]["histories"])); model = :Mb)
 pmb = pref["closed_cmr_mb"]
 row("Mb: N", f_mb.N, pmb["N"])
 row("Mb: N_se", f_mb.N_se, pmb["N_se"])
@@ -248,15 +264,21 @@ row("removal: p_se", f_rem.p_se, prem["p_se"])
 row("removal: loglik", f_rem.loglik, prem["loglik"])
 
 di = inp["ipm"]
-ipm_d = IntegratedPopulationData(; counts=Float64.(di["counts"]),
-                                 adult_cmr=MArray(Int.(di["adult_released"]),
-                                                  Int.(json_mat_int(di["adult_recaptures"]))),
-                                 juvenile_cmr=MArray(Int.(di["juvenile_released"]),
-                                                     Int.(json_mat_int(di["juvenile_recaptures"]))),
-                                 broods=Int.(di["broods"]),
-                                 offspring=Int.(di["offspring"]),
-                                 fecundity_scale=Float64(di["fecundity_scale"]),
-                                 count_model=:poisson)
+ipm_d = IntegratedPopulationData(;
+    counts = Float64.(di["counts"]),
+    adult_cmr = MArray(
+        Int.(di["adult_released"]),
+        Int.(json_mat_int(di["adult_recaptures"]))
+    ),
+    juvenile_cmr = MArray(
+        Int.(di["juvenile_released"]),
+        Int.(json_mat_int(di["juvenile_recaptures"]))
+    ),
+    broods = Int.(di["broods"]),
+    offspring = Int.(di["offspring"]),
+    fecundity_scale = Float64(di["fecundity_scale"]),
+    count_model = :poisson
+)
 f_ipm = fit_ipm(ipm_d)
 pipm = pref["ipm"]
 row("ipm: phi_j", f_ipm.phi_j, pipm["phi_j"])
@@ -278,25 +300,33 @@ row("ipm: loglik", f_ipm.loglik, pipm["loglik"])
 
 bs = inp["baci_sprt"]
 bc = bs["baci"]
-bp = baci_power(; effect_size=bc["effect_size"], sigma_obs=bc["sigma_obs"],
-                sigma_site=bc["sigma_site"], n_control=bc["n_control"],
-                n_impact=bc["n_impact"], n_before=bc["n_before"], n_after=bc["n_after"],
-                alpha=bc["alpha"], paired=true)
-bu = baci_power(; effect_size=bc["effect_size"], sigma_obs=bc["sigma_obs"],
-                sigma_site=bc["sigma_site"], n_control=bc["n_control"],
-                n_impact=bc["n_impact"], n_before=bc["n_before"], n_after=bc["n_after"],
-                alpha=bc["alpha"], paired=false)
+bp = baci_power(;
+    effect_size = bc["effect_size"], sigma_obs = bc["sigma_obs"],
+    sigma_site = bc["sigma_site"], n_control = bc["n_control"],
+    n_impact = bc["n_impact"], n_before = bc["n_before"], n_after = bc["n_after"],
+    alpha = bc["alpha"], paired = true
+)
+bu = baci_power(;
+    effect_size = bc["effect_size"], sigma_obs = bc["sigma_obs"],
+    sigma_site = bc["sigma_site"], n_control = bc["n_control"],
+    n_impact = bc["n_impact"], n_before = bc["n_before"], n_after = bc["n_after"],
+    alpha = bc["alpha"], paired = false
+)
 pbs = pref["baci_sprt"]
 row("baci paired power", bp.power, pbs["baci_paired_power"])
 row("baci paired se", bp.se_effect, pbs["baci_paired_se"])
 row("baci unpaired power", bu.power, pbs["baci_unpaired_power"])
 row("baci unpaired se", bu.se_effect, pbs["baci_unpaired_se"])
 sb = bs["sprt_bern"]
-rb = sprt_test(Int.(sb["observations"]); h0=sb["h0"], h1=sb["h1"], alpha=sb["alpha"],
-               beta=sb["beta"])
+rb = sprt_test(
+    Int.(sb["observations"]); h0 = sb["h0"], h1 = sb["h1"], alpha = sb["alpha"],
+    beta = sb["beta"]
+)
 sp = bs["sprt_pois"]
-rp = sprt_test(Int.(sp["observations"]); distribution=:poisson, h0=sp["h0"], h1=sp["h1"],
-               alpha=sp["alpha"], beta=sp["beta"])
+rp = sprt_test(
+    Int.(sp["observations"]); distribution = :poisson, h0 = sp["h0"], h1 = sp["h1"],
+    alpha = sp["alpha"], beta = sp["beta"]
+)
 row("sprt lower", rb.lower, pbs["sprt_lower"])
 row("sprt upper", rb.upper, pbs["sprt_upper"])
 row("sprt bern max |llr|", maximum(abs.(rb.llr .- Float64.(pbs["sprt_bern"]["llr"]))), 0.0)

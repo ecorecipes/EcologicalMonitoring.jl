@@ -21,7 +21,7 @@ end
 @inline _log_logistic(η::Real) = -log1pexp(-η)
 @inline _log1m_logistic(η::Real) = -log1pexp(η)
 
-@inline function _clamp_prob(p::Float64, eps::Float64=1e-6)
+@inline function _clamp_prob(p::Float64, eps::Float64 = 1.0e-6)
     return clamp(p, eps, 1.0 - eps)
 end
 
@@ -58,7 +58,7 @@ function _bic(loglik::Real, k::Integer, n::Integer)
 end
 
 # Observed Fisher information inversion with rank-deficiency detection.
-function _observed_vcov(H::AbstractMatrix{<:Real}; rtol::Float64=1e-7)
+function _observed_vcov(H::AbstractMatrix{<:Real}; rtol::Float64 = 1.0e-7)
     d = size(H, 1)
     d == 0 && return Matrix{Float64}(undef, 0, 0), Float64[], 0, Bool[]
     Hsym = Symmetric(0.5 .* (Matrix{Float64}(H) .+ Matrix{Float64}(H)'))
@@ -68,8 +68,8 @@ function _observed_vcov(H::AbstractMatrix{<:Real}; rtol::Float64=1e-7)
     F = eigen(Hsym)
     λ = F.values
     U = F.vectors
-    λmax = maximum(abs, λ; init=0.0)
-    tol = max(1e-9, rtol * max(λmax, 1.0))
+    λmax = maximum(abs, λ; init = 0.0)
+    tol = max(1.0e-9, rtol * max(λmax, 1.0))
     keep = λ .> tol
     rank_def = count(!, keep)
     inv_λ = [keep[i] ? 1.0 / λ[i] : 0.0 for i in 1:d]
@@ -82,7 +82,7 @@ function _observed_vcov(H::AbstractMatrix{<:Real}; rtol::Float64=1e-7)
         for i in 1:d
             keep[i] || (null_weight += U[j, i]^2)
         end
-        identifiable[j] = null_weight <= 1e-4 && V[j, j] >= 0.0
+        identifiable[j] = null_weight <= 1.0e-4 && V[j, j] >= 0.0
         se[j] = identifiable[j] ? sqrt(max(V[j, j], 0.0)) : NaN
     end
     return V, se, rank_def, identifiable
@@ -94,7 +94,7 @@ function _delta_se(g, θ::AbstractVector{Float64}, V::AbstractMatrix{Float64})
     grad = ForwardDiff.gradient(g, θ)
     all(isfinite, grad) || return NaN
     var = dot(grad, V * grad)
-    return var >= -1e-12 ? sqrt(max(var, 0.0)) : NaN
+    return var >= -1.0e-12 ? sqrt(max(var, 0.0)) : NaN
 end
 
 # Exact ForwardDiff delta-method standard errors for a vector-valued function g(θ).
@@ -108,26 +108,30 @@ function _delta_se_vec(g, θ::AbstractVector{Float64}, V::AbstractMatrix{Float64
     for i in 1:m
         gi = vec(J[i, :])
         v = dot(gi, V * gi)
-        out[i] = v >= -1e-12 ? sqrt(max(v, 0.0)) : NaN
+        out[i] = v >= -1.0e-12 ? sqrt(max(v, 0.0)) : NaN
     end
     return out
 end
 
 # Unified AD-backed BFGS MLE routine with optional multi-start.
-function _optimize_mle(nll, x0::AbstractVector{<:Real};
-                       model::Symbol=:model,
-                       restarts::AbstractVector{<:AbstractVector{<:Real}}=Vector{Float64}[],
-                       maxiter::Integer=1000,
-                       g_tol::Real=1e-8,
-                       throw_on_failure::Bool=false)
+function _optimize_mle(
+        nll, x0::AbstractVector{<:Real};
+        model::Symbol = :model,
+        restarts::AbstractVector{<:AbstractVector{<:Real}} = Vector{Float64}[],
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8,
+        throw_on_failure::Bool = false
+    )
     starts = Vector{Vector{Float64}}()
     push!(starts, collect(Float64, x0))
     for s in restarts
         push!(starts, collect(Float64, s))
     end
     gf = _GradFunctor(nll)
-    opts = Optim.Options(; iterations=Int(maxiter), g_tol=Float64(g_tol),
-                         allow_f_increases=true)
+    opts = Optim.Options(;
+        iterations = Int(maxiter), g_tol = Float64(g_tol),
+        allow_f_increases = true
+    )
     best_x = copy(starts[1])
     best_f = Inf
     best_conv = false
@@ -144,8 +148,10 @@ function _optimize_mle(nll, x0::AbstractVector{<:Real};
             Optim.optimize(nll, gf, s, Optim.BFGS(), opts)
         catch
             try
-                Optim.optimize(nll, s, Optim.NelderMead(),
-                               Optim.Options(; iterations=Int(maxiter)))
+                Optim.optimize(
+                    nll, s, Optim.NelderMead(),
+                    Optim.Options(; iterations = Int(maxiter))
+                )
             catch
                 nothing
             end
@@ -163,18 +169,22 @@ function _optimize_mle(nll, x0::AbstractVector{<:Real};
         end
     end
     if !isfinite(best_f)
-        throw(ConvergenceError(model, best_iter, best_gnorm,
-                               "objective did not reach a finite value from any starting point"))
+        throw(
+            ConvergenceError(
+                model, best_iter, best_gnorm,
+                "objective did not reach a finite value from any starting point"
+            )
+        )
     end
     # Polish with BFGS if Nelder-Mead won or gradient norm is still slightly above tolerance.
-    if best_gnorm > 1e-6
+    if best_gnorm > 1.0e-6
         res2 = try
             Optim.optimize(nll, gf, best_x, Optim.BFGS(), opts)
         catch
             nothing
         end
         if res2 !== nothing && isfinite(Optim.minimum(res2)) &&
-           Optim.minimum(res2) <= best_f + 1e-10
+                Optim.minimum(res2) <= best_f + 1.0e-10
             best_f = Float64(Optim.minimum(res2))
             best_x = collect(Float64, Optim.minimizer(res2))
             best_conv = Optim.converged(res2)
@@ -183,15 +193,21 @@ function _optimize_mle(nll, x0::AbstractVector{<:Real};
             best_gnorm = all(isfinite, g) ? norm(g, Inf) : Inf
         end
     end
-    if throw_on_failure && !(best_conv || best_gnorm <= 1e-5)
-        throw(ConvergenceError(model, best_iter, best_gnorm,
-                               "BFGS did not converge within $maxiter iterations"))
+    if throw_on_failure && !(best_conv || best_gnorm <= 1.0e-5)
+        throw(
+            ConvergenceError(
+                model, best_iter, best_gnorm,
+                "BFGS did not converge within $maxiter iterations"
+            )
+        )
     end
     H = ForwardDiff.hessian(nll, best_x)
     V, se, rank_def, identifiable = _observed_vcov(H)
-    return (; coef=best_x, loglik=-best_f, vcov=V, se, rank_deficiency=rank_def,
-            identifiable, converged=best_conv || best_gnorm <= 1e-5,
-            iterations=best_iter, gradient_norm=best_gnorm)
+    return (;
+        coef = best_x, loglik = -best_f, vcov = V, se, rank_deficiency = rank_def,
+        identifiable, converged = best_conv || best_gnorm <= 1.0e-5,
+        iterations = best_iter, gradient_norm = best_gnorm,
+    )
 end
 
 # Exact n-point Gauss-Legendre quadrature on [-1, 1] via Golub-Welsch tridiagonal eigen.
@@ -208,8 +224,10 @@ function _gauss_legendre(n::Integer)
 end
 
 # Draw from a symmetric possibly-PSD multivariate normal via eigendecomposition.
-function _mvnormal_draws(rng::AbstractRNG, μ::AbstractVector{Float64},
-                         V::AbstractMatrix{Float64}, n_draws::Integer)
+function _mvnormal_draws(
+        rng::AbstractRNG, μ::AbstractVector{Float64},
+        V::AbstractMatrix{Float64}, n_draws::Integer
+    )
     d = length(μ)
     out = Matrix{Float64}(undef, d, n_draws)
     if !all(isfinite, V)
@@ -230,8 +248,10 @@ function _mvnormal_draws(rng::AbstractRNG, μ::AbstractVector{Float64},
 end
 
 # Design-matrix builders for CMR / occupancy specifications.
-function _build_design_matrix(spec, n_rows::Int, prefix::Symbol;
-                              allow_time::Bool=true)
+function _build_design_matrix(
+        spec, n_rows::Int, prefix::Symbol;
+        allow_time::Bool = true
+    )
     if spec === :constant
         return ones(Float64, n_rows, 1), [Symbol(prefix, :_intercept)]
     elseif spec === :time
@@ -255,8 +275,12 @@ function _build_design_matrix(spec, n_rows::Int, prefix::Symbol;
             throw(MonitoringDomainError(prefix, X, "design matrix entries must be finite"))
         return X, [Symbol(prefix, :_, j) for j in 1:size(X, 2)]
     else
-        throw(ArgumentError("unsupported design specification for $prefix: $(repr(spec)); " *
-                            "expected :constant, :time, a covariate vector, or a design matrix"))
+        throw(
+            ArgumentError(
+                "unsupported design specification for $prefix: $(repr(spec)); " *
+                    "expected :constant, :time, a covariate vector, or a design matrix"
+            )
+        )
     end
 end
 
@@ -271,7 +295,7 @@ StatsAPI.coef(m::AbstractMonitoringFit) = copy(m.coef)
 StatsAPI.vcov(m::AbstractMonitoringFit) = copy(m.vcov)
 StatsAPI.stderror(m::AbstractMonitoringFit) = copy(m.se)
 
-function StatsAPI.confint(m::AbstractMonitoringFit; level::Real=0.95)
+function StatsAPI.confint(m::AbstractMonitoringFit; level::Real = 0.95)
     (0 < level < 1) ||
         throw(MonitoringDomainError(:level, level, "confidence level must lie in (0, 1)"))
     z = quantile(Normal(), 0.5 + level / 2)
@@ -308,11 +332,11 @@ objects. Models are ranked by `criterion` (`:aicc` default, or `:aic`), reportin
 log-likelihood, estimable parameter count `k`, `AIC`, `AICc`, `BIC`, `Δ`, and Akaike
 weights `w_i = exp(-Δ_i / 2) / Σ_j exp(-Δ_j / 2)`.
 """
-function compare_models(models; criterion::Symbol=:aicc)
+function compare_models(models; criterion::Symbol = :aicc)
     criterion in (:aicc, :aic) ||
         throw(ArgumentError("criterion must be :aicc or :aic, got :$criterion"))
     items = models isa NamedTuple ? [k => v for (k, v) in pairs(models)] :
-            [Symbol(first(p)) => last(p) for p in models]
+        [Symbol(first(p)) => last(p) for p in models]
     isempty(items) && throw(ArgumentError("provide at least one fitted model"))
     nms = Symbol[first(p) for p in items]
     fits = AbstractMonitoringFit[last(p) for p in items]
@@ -329,6 +353,8 @@ function compare_models(models; criterion::Symbol=:aicc)
     deltas = scores_s .- best
     raw_w = exp.(-0.5 .* deltas)
     w = raw_w ./ sum(raw_w)
-    return ModelComparisonTable(nms[ord], lls[ord], ks[ord], ns[ord], aics[ord],
-                                aiccs[ord], bics[ord], deltas, w, criterion)
+    return ModelComparisonTable(
+        nms[ord], lls[ord], ks[ord], ns[ord], aics[ord],
+        aiccs[ord], bics[ord], deltas, w, criterion
+    )
 end

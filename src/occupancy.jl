@@ -22,19 +22,23 @@ Immutable container for single-season site occupancy detection/non-detection dat
   detection covariates; an intercept slice is prepended when `intercept = true`.
 """
 struct OccupancyData
-    detections::Matrix{Union{Missing,Int}}
+    detections::Matrix{Union{Missing, Int}}
     site_covariates::Matrix{Float64}
-    obs_covariates::Array{Float64,3}
+    obs_covariates::Array{Float64, 3}
     site_cov_names::Vector{Symbol}
     obs_cov_names::Vector{Symbol}
 end
 
-function _validate_binary_matrix(Y::AbstractMatrix, allow_two::Bool=false)
+function _validate_binary_matrix(Y::AbstractMatrix, allow_two::Bool = false)
     S, K = size(Y)
     (S >= 1 && K >= 1) ||
-        throw(MonitoringDomainError(:detections, size(Y),
-                                    "detection matrix must have at least 1 site and 1 visit"))
-    out = Matrix{Union{Missing,Int}}(undef, S, K)
+        throw(
+        MonitoringDomainError(
+            :detections, size(Y),
+            "detection matrix must have at least 1 site and 1 visit"
+        )
+    )
+    out = Matrix{Union{Missing, Int}}(undef, S, K)
     allowed = allow_two ? (0, 1, 2) : (0, 1)
     for j in 1:K, i in 1:S
         v = Y[i, j]
@@ -45,8 +49,12 @@ function _validate_binary_matrix(Y::AbstractMatrix, allow_two::Bool=false)
         elseif v isa Integer && v in allowed
             out[i, j] = Int(v)
         else
-            throw(MonitoringDomainError(:detections, v,
-                                        "entries must be in $allowed or missing"))
+            throw(
+                MonitoringDomainError(
+                    :detections, v,
+                    "entries must be in $allowed or missing"
+                )
+            )
         end
     end
     return out
@@ -62,8 +70,8 @@ function _prep_site_covariates(S::Int, cov, names, intercept::Bool, prefix::Symb
     all(isfinite, M) ||
         throw(MonitoringDomainError(:site_covariates, M, "covariates must be finite"))
     raw_names = names === nothing ?
-                [Symbol(prefix, :_x, j) for j in 1:size(M, 2)] :
-                collect(Symbol, names)
+        [Symbol(prefix, :_x, j) for j in 1:size(M, 2)] :
+        collect(Symbol, names)
     length(raw_names) == size(M, 2) ||
         throw(DimensionMismatch("expected $(size(M, 2)) site covariate names"))
     if intercept
@@ -80,10 +88,10 @@ function _prep_obs_covariates(S::Int, K::Int, cov, names, intercept::Bool, prefi
         size(cov) == (S, K) ||
             throw(DimensionMismatch("obs covariates matrix must be $(S)×$(K), got $(size(cov))"))
         reshape(Matrix{Float64}(cov), S, K, 1)
-    elseif cov isa AbstractArray{<:Real,3}
+    elseif cov isa AbstractArray{<:Real, 3}
         size(cov, 1) == S && size(cov, 2) == K ||
             throw(DimensionMismatch("obs covariates must have leading dimensions $(S)×$(K), got $(size(cov))"))
-        Array{Float64,3}(cov)
+        Array{Float64, 3}(cov)
     else
         throw(ArgumentError("obs_covariates must be nothing, an S×K matrix, or an S×K×p array"))
     end
@@ -91,12 +99,12 @@ function _prep_obs_covariates(S::Int, K::Int, cov, names, intercept::Bool, prefi
         throw(MonitoringDomainError(:obs_covariates, A, "covariates must be finite"))
     p_obs = size(A, 3)
     raw_names = names === nothing ?
-                [Symbol(prefix, :_x, j) for j in 1:p_obs] :
-                collect(Symbol, names)
+        [Symbol(prefix, :_x, j) for j in 1:p_obs] :
+        collect(Symbol, names)
     length(raw_names) == p_obs ||
         throw(DimensionMismatch("expected $p_obs observation covariate names"))
     if intercept
-        full = Array{Float64,3}(undef, S, K, p_obs + 1)
+        full = Array{Float64, 3}(undef, S, K, p_obs + 1)
         full[:, :, 1] .= 1.0
         full[:, :, 2:(p_obs + 1)] .= A
         return full, vcat(Symbol(prefix, :_intercept), raw_names)
@@ -104,12 +112,14 @@ function _prep_obs_covariates(S::Int, K::Int, cov, names, intercept::Bool, prefi
     return A, raw_names
 end
 
-function OccupancyData(detections::AbstractMatrix;
-                       site_covariates=nothing,
-                       obs_covariates=nothing,
-                       site_cov_names=nothing,
-                       obs_cov_names=nothing,
-                       intercept::Bool=true)
+function OccupancyData(
+        detections::AbstractMatrix;
+        site_covariates = nothing,
+        obs_covariates = nothing,
+        site_cov_names = nothing,
+        obs_cov_names = nothing,
+        intercept::Bool = true
+    )
     Y = _validate_binary_matrix(detections, false)
     S, K = size(Y)
     Xψ, nψ = _prep_site_covariates(S, site_covariates, site_cov_names, intercept, :psi)
@@ -159,7 +169,7 @@ end
 Exact AD-safe log-likelihood of the MacKenzie et al. (2002) single-season occupancy model
 at logit-scale parameter vector `θ = [β_ψ; β_p]`.
 """
-function occupancy_loglikelihood(data::OccupancyData, θ::AbstractVector{T}) where {T<:Real}
+function occupancy_loglikelihood(data::OccupancyData, θ::AbstractVector{T}) where {T <: Real}
     Y = data.detections
     Xψ = data.site_covariates
     Xp = data.obs_covariates
@@ -223,11 +233,11 @@ end
 (f::_OccMeanPsi)(θ::AbstractVector) = mean(logistic.(f.Xψ * θ[1:f.nψ]))
 
 struct _OccPVec
-    Xp::Array{Float64,3}
+    Xp::Array{Float64, 3}
     nψ::Int
     np::Int
 end
-function (f::_OccPVec)(θ::AbstractVector{T}) where {T<:Real}
+function (f::_OccPVec)(θ::AbstractVector{T}) where {T <: Real}
     S, K, _ = size(f.Xp)
     R = promote_type(T, Float64)
     out = Vector{R}(undef, S * K)
@@ -244,7 +254,7 @@ function (f::_OccPVec)(θ::AbstractVector{T}) where {T<:Real}
 end
 
 struct _OccMeanP
-    Xp::Array{Float64,3}
+    Xp::Array{Float64, 3}
     nψ::Int
     np::Int
 end
@@ -259,10 +269,12 @@ end
 Fit the MacKenzie et al. (2002) single-season site occupancy model by maximum likelihood
 using exact `ForwardDiff` gradients and observed Fisher information.
 """
-function fit_occupancy(data::OccupancyData;
-                       init::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                       maxiter::Integer=1000,
-                       g_tol::Real=1e-8)
+function fit_occupancy(
+        data::OccupancyData;
+        init::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8
+    )
     Y = data.detections
     S, K = size(Y)
     nψ = size(data.site_covariates, 2)
@@ -283,8 +295,10 @@ function fit_occupancy(data::OccupancyData;
     alt = zeros(Float64, d)
     alt[1] = logit(_clamp_prob(naive, 0.05))
     alt[nψ + 1] = logit(0.3)
-    fit = _optimize_mle(_OccNLL(data), x0; model=:OccupancyModel, restarts=[alt],
-                        maxiter, g_tol)
+    fit = _optimize_mle(
+        _OccNLL(data), x0; model = :OccupancyModel, restarts = [alt],
+        maxiter, g_tol
+    )
     θ = fit.coef
     V = fit.vcov
     psi_fn = _OccPsiVec(data.site_covariates, nψ)
@@ -313,24 +327,30 @@ function fit_occupancy(data::OccupancyData;
     end
     k_est = max(1, d - fit.rank_deficiency)
     pnames = vcat(data.site_cov_names, data.obs_cov_names)
-    return OccupancyModel(data, θ, V, fit.se, pnames, psi_hat, psi_se, p_hat, p_se, cond,
-                          naive, mean_psi, mean_psi_se, mean_p, mean_p_se, fit.loglik,
-                          k_est, S, _aic(fit.loglik, k_est), _aicc(fit.loglik, k_est, S),
-                          fit.converged, fit.iterations, fit.gradient_norm,
-                          fit.rank_deficiency)
+    return OccupancyModel(
+        data, θ, V, fit.se, pnames, psi_hat, psi_se, p_hat, p_se, cond,
+        naive, mean_psi, mean_psi_se, mean_p, mean_p_se, fit.loglik,
+        k_est, S, _aic(fit.loglik, k_est), _aicc(fit.loglik, k_est, S),
+        fit.converged, fit.iterations, fit.gradient_norm,
+        fit.rank_deficiency
+    )
 end
 
-function fit_occupancy(detections::AbstractMatrix;
-                       site_covariates=nothing,
-                       obs_covariates=nothing,
-                       site_cov_names=nothing,
-                       obs_cov_names=nothing,
-                       intercept::Bool=true,
-                       init=nothing,
-                       maxiter::Integer=1000,
-                       g_tol::Real=1e-8)
-    data = OccupancyData(detections; site_covariates, obs_covariates, site_cov_names,
-                         obs_cov_names, intercept)
+function fit_occupancy(
+        detections::AbstractMatrix;
+        site_covariates = nothing,
+        obs_covariates = nothing,
+        site_cov_names = nothing,
+        obs_cov_names = nothing,
+        intercept::Bool = true,
+        init = nothing,
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8
+    )
+    data = OccupancyData(
+        detections; site_covariates, obs_covariates, site_cov_names,
+        obs_cov_names, intercept
+    )
     return fit_occupancy(data; init, maxiter, g_tol)
 end
 
@@ -350,15 +370,21 @@ Simulate single-season site occupancy data across `S` sites and `K` visits with 
 probability `ψ` (scalar or length-`S` vector) and detection probability `p` (scalar,
 length-`S` vector, or `S × K` matrix). Returns `(; data::OccupancyData, z, detections)`.
 """
-function simulate_occupancy(rng::AbstractRNG, S::Integer, K::Integer, ψ, p;
-                            missing_prob::Real=0.0)
+function simulate_occupancy(
+        rng::AbstractRNG, S::Integer, K::Integer, ψ, p;
+        missing_prob::Real = 0.0
+    )
     (S >= 1 && K >= 1) ||
         throw(MonitoringDomainError(:dimensions, (S, K), "S and K must be >= 1"))
     (0 <= missing_prob < 1) ||
-        throw(MonitoringDomainError(:missing_prob, missing_prob,
-                                    "missing_prob must lie in [0, 1)"))
+        throw(
+        MonitoringDomainError(
+            :missing_prob, missing_prob,
+            "missing_prob must lie in [0, 1)"
+        )
+    )
     z = Vector{Int}(undef, S)
-    Y = Matrix{Union{Missing,Int}}(undef, S, K)
+    Y = Matrix{Union{Missing, Int}}(undef, S, K)
     for i in 1:S
         ψi = Float64(ψ isa Real ? ψ : ψ[i])
         (0 <= ψi <= 1) || throw(MonitoringDomainError(:psi, ψi, "ψ must lie in [0, 1]"))
@@ -375,11 +401,13 @@ function simulate_occupancy(rng::AbstractRNG, S::Integer, K::Integer, ψ, p;
             Y[i, j] = zi == 1 && rand(rng) < pij ? 1 : 0
         end
     end
-    return (; data=OccupancyData(Y), z, detections=Y)
+    return (; data = OccupancyData(Y), z, detections = Y)
 end
 
-function simulate_occupancy(S::Integer, K::Integer, ψ, p; seed::Integer=1,
-                            missing_prob::Real=0.0)
+function simulate_occupancy(
+        S::Integer, K::Integer, ψ, p; seed::Integer = 1,
+        missing_prob::Real = 0.0
+    )
     return simulate_occupancy(Xoshiro(seed), S, K, ψ, p; missing_prob)
 end
 
@@ -396,7 +424,7 @@ Detection matrix for false-positive occupancy modelling (Royle & Link 2006, *Eco
 optional), or `missing`.
 """
 struct FalsePositiveOccupancyData
-    detections::Matrix{Union{Missing,Int}}
+    detections::Matrix{Union{Missing, Int}}
     has_confirmed::Bool
 end
 
@@ -426,8 +454,8 @@ struct FalsePositiveOccupancyModel <: AbstractMonitoringFit
     p11_se::Float64
     p10::Float64
     p10_se::Float64
-    b::Union{Nothing,Float64}
-    b_se::Union{Nothing,Float64}
+    b::Union{Nothing, Float64}
+    b_se::Union{Nothing, Float64}
     naive_occupancy::Float64
     loglik::Float64
     n_params::Int
@@ -448,7 +476,7 @@ function _fp_unpack(θ::AbstractVector, has_conf::Bool)
     return ψ, p11, p10, b
 end
 
-function _fp_loglik(data::FalsePositiveOccupancyData, θ::AbstractVector{T}) where {T<:Real}
+function _fp_loglik(data::FalsePositiveOccupancyData, θ::AbstractVector{T}) where {T <: Real}
     Y = data.detections
     S, K = size(Y)
     R = promote_type(T, Float64)
@@ -517,24 +545,32 @@ Fit the Royle & Link (2006) false-positive occupancy model (and Miller et al. 20
 confirmed-detection extension when entries of `2` are present) by multi-start maximum
 likelihood with `ForwardDiff` gradients and observed Fisher information.
 """
-function fit_false_positive_occupancy(data::FalsePositiveOccupancyData;
-                                      maxiter::Integer=1000,
-                                      g_tol::Real=1e-8)
+function fit_false_positive_occupancy(
+        data::FalsePositiveOccupancyData;
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8
+    )
     Y = data.detections
     S = size(Y, 1)
     has_conf = data.has_confirmed
     naive = count(i -> any(>(0), skipmissing(view(Y, i, :))), 1:S) / S
     starts = if has_conf
-        [[logit(_clamp_prob(naive * 0.8, 0.05)), logit(0.6), logit(0.1), logit(0.5)],
-         [0.0, logit(0.75), logit(0.05), logit(0.3)],
-         [logit(0.3), logit(0.5), logit(0.2), logit(0.7)]]
+        [
+            [logit(_clamp_prob(naive * 0.8, 0.05)), logit(0.6), logit(0.1), logit(0.5)],
+            [0.0, logit(0.75), logit(0.05), logit(0.3)],
+            [logit(0.3), logit(0.5), logit(0.2), logit(0.7)],
+        ]
     else
-        [[logit(_clamp_prob(naive * 0.8, 0.05)), logit(0.6), logit(0.1)],
-         [0.0, logit(0.75), logit(0.05)],
-         [logit(0.3), logit(0.5), logit(0.2)]]
+        [
+            [logit(_clamp_prob(naive * 0.8, 0.05)), logit(0.6), logit(0.1)],
+            [0.0, logit(0.75), logit(0.05)],
+            [logit(0.3), logit(0.5), logit(0.2)],
+        ]
     end
-    fit = _optimize_mle(_FPNLL(data), starts[1]; model=:FalsePositiveOccupancyModel,
-                        restarts=starts[2:end], maxiter, g_tol)
+    fit = _optimize_mle(
+        _FPNLL(data), starts[1]; model = :FalsePositiveOccupancyModel,
+        restarts = starts[2:end], maxiter, g_tol
+    )
     θ = fit.coef
     V = fit.vcov
     tf = _FPNatTransform(has_conf)
@@ -543,15 +579,17 @@ function fit_false_positive_occupancy(data::FalsePositiveOccupancyData;
     d = length(θ)
     k_est = max(1, d - fit.rank_deficiency)
     pnames = has_conf ? [:logit_psi, :logit_p11, :logit_fp_ratio, :logit_b] :
-             [:logit_psi, :logit_p11, :logit_fp_ratio]
-    return FalsePositiveOccupancyModel(data, θ, V, fit.se, pnames,
-                                       vals[1], ses[1], vals[2], ses[2], vals[3], ses[3],
-                                       has_conf ? vals[4] : nothing,
-                                       has_conf ? ses[4] : nothing,
-                                       naive, fit.loglik, k_est, S,
-                                       _aic(fit.loglik, k_est), _aicc(fit.loglik, k_est, S),
-                                       fit.converged, fit.iterations, fit.gradient_norm,
-                                       fit.rank_deficiency)
+        [:logit_psi, :logit_p11, :logit_fp_ratio]
+    return FalsePositiveOccupancyModel(
+        data, θ, V, fit.se, pnames,
+        vals[1], ses[1], vals[2], ses[2], vals[3], ses[3],
+        has_conf ? vals[4] : nothing,
+        has_conf ? ses[4] : nothing,
+        naive, fit.loglik, k_est, S,
+        _aic(fit.loglik, k_est), _aicc(fit.loglik, k_est, S),
+        fit.converged, fit.iterations, fit.gradient_norm,
+        fit.rank_deficiency
+    )
 end
 
 function fit_false_positive_occupancy(detections::AbstractMatrix; kwargs...)
@@ -566,14 +604,16 @@ Simulate false-positive occupancy data across `S` sites and `K` visits with occu
 true detection probability `p11`, false-positive rate `p10 < p11`, and confirmation
 probability `b` (when `b > 0`, confirmed true detections are coded `2`).
 """
-function simulate_false_positive_occupancy(rng::AbstractRNG, S::Integer, K::Integer,
-                                           ψ::Real, p11::Real, p10::Real; b::Real=0.0)
+function simulate_false_positive_occupancy(
+        rng::AbstractRNG, S::Integer, K::Integer,
+        ψ::Real, p11::Real, p10::Real; b::Real = 0.0
+    )
     (0 <= ψ <= 1) || throw(MonitoringDomainError(:psi, ψ, "ψ must lie in [0, 1]"))
     (0 <= p10 < p11 <= 1) ||
         throw(MonitoringDomainError(:p10, p10, "require 0 <= p10 < p11 <= 1"))
     (0 <= b <= 1) || throw(MonitoringDomainError(:b, b, "b must lie in [0, 1]"))
     z = [rand(rng) < ψ ? 1 : 0 for _ in 1:S]
-    Y = Matrix{Union{Missing,Int}}(undef, S, K)
+    Y = Matrix{Union{Missing, Int}}(undef, S, K)
     for i in 1:S, j in 1:K
         if z[i] == 1
             if rand(rng) < p11
@@ -585,11 +625,13 @@ function simulate_false_positive_occupancy(rng::AbstractRNG, S::Integer, K::Inte
             Y[i, j] = rand(rng) < p10 ? 1 : 0
         end
     end
-    return (; data=FalsePositiveOccupancyData(Y), z, detections=Y)
+    return (; data = FalsePositiveOccupancyData(Y), z, detections = Y)
 end
 
-function simulate_false_positive_occupancy(S::Integer, K::Integer, ψ::Real, p11::Real,
-                                           p10::Real; seed::Integer=1, b::Real=0.0)
+function simulate_false_positive_occupancy(
+        S::Integer, K::Integer, ψ::Real, p11::Real,
+        p10::Real; seed::Integer = 1, b::Real = 0.0
+    )
     return simulate_false_positive_occupancy(Xoshiro(seed), S, K, ψ, p11, p10; b)
 end
 
@@ -605,15 +647,19 @@ Multi-season dynamic occupancy detection array (MacKenzie et al. 2003, *Ecology*
 visits) or a vector of `T` site-by-visit matrices, with entries `0`, `1`, or `missing`.
 """
 struct DynamicOccupancyData
-    detections::Array{Union{Missing,Int},3}
+    detections::Array{Union{Missing, Int}, 3}
 end
 
-function DynamicOccupancyData(detections::AbstractArray{<:Any,3})
+function DynamicOccupancyData(detections::AbstractArray{<:Any, 3})
     S, T, K = size(detections)
     (S >= 1 && T >= 2 && K >= 1) ||
-        throw(MonitoringDomainError(:detections, size(detections),
-                                    "need S >= 1 sites, T >= 2 seasons, K >= 1 visits"))
-    out = Array{Union{Missing,Int},3}(undef, S, T, K)
+        throw(
+        MonitoringDomainError(
+            :detections, size(detections),
+            "need S >= 1 sites, T >= 2 seasons, K >= 1 visits"
+        )
+    )
+    out = Array{Union{Missing, Int}, 3}(undef, S, T, K)
     for t in 1:T
         out[:, t, :] .= _validate_binary_matrix(view(detections, :, t, :), false)
     end
@@ -624,7 +670,7 @@ function DynamicOccupancyData(seasons::AbstractVector{<:AbstractMatrix})
     T = length(seasons)
     T >= 2 || throw(MonitoringDomainError(:detections, T, "need at least 2 seasons"))
     S, K = size(seasons[1])
-    arr = Array{Union{Missing,Int},3}(undef, S, T, K)
+    arr = Array{Union{Missing, Int}, 3}(undef, S, T, K)
     for t in 1:T
         size(seasons[t]) == (S, K) ||
             throw(DimensionMismatch("season $t has size $(size(seasons[t])), expected ($S, $K)"))
@@ -657,7 +703,7 @@ struct DynamicOccupancyModel <: AbstractMonitoringFit
     p::Vector{Float64}
     p_se::Vector{Float64}
     psi_t::Vector{Float64}
-    psi_eq::Union{Nothing,Float64}
+    psi_eq::Union{Nothing, Float64}
     time_varying_gamma::Bool
     time_varying_epsilon::Bool
     time_varying_p::Bool
@@ -691,8 +737,10 @@ function _dyn_unpack(θ::AbstractVector, T::Int, tv_γ::Bool, tv_ε::Bool, tv_p:
 end
 
 # Scaled HMM forward recursion for dynamic occupancy (AD-safe!).
-function _dyn_loglik(data::DynamicOccupancyData, θ::AbstractVector{U},
-                     tv_γ::Bool, tv_ε::Bool, tv_p::Bool) where {U<:Real}
+function _dyn_loglik(
+        data::DynamicOccupancyData, θ::AbstractVector{U},
+        tv_γ::Bool, tv_ε::Bool, tv_p::Bool
+    ) where {U <: Real}
     Y = data.detections
     S, T, K = size(Y)
     ψ1, γ, ε, p = _dyn_unpack(θ, T, tv_γ, tv_ε, tv_p)
@@ -765,12 +813,14 @@ end
 Fit the MacKenzie et al. (2003) dynamic multi-season occupancy model via scaled HMM forward
 recursion with exact `ForwardDiff` gradients and observed Fisher information.
 """
-function fit_dynamic_occupancy(data::DynamicOccupancyData;
-                               time_varying_gamma::Bool=false,
-                               time_varying_epsilon::Bool=false,
-                               time_varying_p::Bool=false,
-                               maxiter::Integer=1000,
-                               g_tol::Real=1e-8)
+function fit_dynamic_occupancy(
+        data::DynamicOccupancyData;
+        time_varying_gamma::Bool = false,
+        time_varying_epsilon::Bool = false,
+        time_varying_p::Bool = false,
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8
+    )
     S, T, _ = size(data.detections)
     nγ = time_varying_gamma ? T - 1 : 1
     nε = time_varying_epsilon ? T - 1 : 1
@@ -783,7 +833,7 @@ function fit_dynamic_occupancy(data::DynamicOccupancyData;
     x0[(2 + nγ):(1 + nγ + nε)] .= logit(0.25)
     x0[(2 + nγ + nε):d] .= logit(0.5)
     nll = _DynNLL(data, time_varying_gamma, time_varying_epsilon, time_varying_p)
-    fit = _optimize_mle(nll, x0; model=:DynamicOccupancyModel, maxiter, g_tol)
+    fit = _optimize_mle(nll, x0; model = :DynamicOccupancyModel, maxiter, g_tol)
     θ = fit.coef
     V = fit.vcov
     tf = _DynNatTransform(T, time_varying_gamma, time_varying_epsilon, time_varying_p)
@@ -803,22 +853,28 @@ function fit_dynamic_occupancy(data::DynamicOccupancyData;
         psi_t[t] = psi_t[t - 1] * (1.0 - ε[t - 1]) + (1.0 - psi_t[t - 1]) * γ[t - 1]
     end
     psi_eq = (!time_varying_gamma && !time_varying_epsilon) ?
-             γ[1] / (γ[1] + ε[1]) : nothing
+        γ[1] / (γ[1] + ε[1]) : nothing
     pnames = Symbol[:logit_psi1]
-    append!(pnames,
-            time_varying_gamma ? [Symbol(:logit_gamma_, t) for t in 1:(T - 1)] :
-            [:logit_gamma])
-    append!(pnames,
-            time_varying_epsilon ? [Symbol(:logit_epsilon_, t) for t in 1:(T - 1)] :
-            [:logit_epsilon])
+    append!(
+        pnames,
+        time_varying_gamma ? [Symbol(:logit_gamma_, t) for t in 1:(T - 1)] :
+            [:logit_gamma]
+    )
+    append!(
+        pnames,
+        time_varying_epsilon ? [Symbol(:logit_epsilon_, t) for t in 1:(T - 1)] :
+            [:logit_epsilon]
+    )
     append!(pnames, time_varying_p ? [Symbol(:logit_p_, t) for t in 1:T] : [:logit_p])
     k_est = max(1, d - fit.rank_deficiency)
-    return DynamicOccupancyModel(data, θ, V, fit.se, pnames, ψ1, ψ1_se, γ, γ_se, ε, ε_se,
-                                 p, p_se, psi_t, psi_eq, time_varying_gamma,
-                                 time_varying_epsilon, time_varying_p, fit.loglik, k_est, S,
-                                 _aic(fit.loglik, k_est), _aicc(fit.loglik, k_est, S),
-                                 fit.converged, fit.iterations, fit.gradient_norm,
-                                 fit.rank_deficiency)
+    return DynamicOccupancyModel(
+        data, θ, V, fit.se, pnames, ψ1, ψ1_se, γ, γ_se, ε, ε_se,
+        p, p_se, psi_t, psi_eq, time_varying_gamma,
+        time_varying_epsilon, time_varying_p, fit.loglik, k_est, S,
+        _aic(fit.loglik, k_est), _aicc(fit.loglik, k_est, S),
+        fit.converged, fit.iterations, fit.gradient_norm,
+        fit.rank_deficiency
+    )
 end
 
 """
@@ -829,8 +885,10 @@ Simulate multi-season dynamic occupancy data over `S` sites, `T` seasons, and `K
 per season. `γ`, `ε` may be scalars or length-`(T - 1)` vectors; `p` may be a scalar or
 length-`T` vector. Returns `(; data::DynamicOccupancyData, z, detections)`.
 """
-function simulate_dynamic_occupancy(rng::AbstractRNG, S::Integer, T::Integer, K::Integer,
-                                    ψ1::Real, γ, ε, p)
+function simulate_dynamic_occupancy(
+        rng::AbstractRNG, S::Integer, T::Integer, K::Integer,
+        ψ1::Real, γ, ε, p
+    )
     (S >= 1 && T >= 2 && K >= 1) ||
         throw(MonitoringDomainError(:dimensions, (S, T, K), "need S>=1, T>=2, K>=1"))
     (0 <= ψ1 <= 1) || throw(MonitoringDomainError(:psi1, ψ1, "ψ1 must lie in [0, 1]"))
@@ -838,7 +896,7 @@ function simulate_dynamic_occupancy(rng::AbstractRNG, S::Integer, T::Integer, K:
     εv = ε isa Real ? fill(Float64(ε), T - 1) : collect(Float64, ε)
     pv = p isa Real ? fill(Float64(p), T) : collect(Float64, p)
     z = Matrix{Int}(undef, S, T)
-    Y = Array{Union{Missing,Int},3}(undef, S, T, K)
+    Y = Array{Union{Missing, Int}, 3}(undef, S, T, K)
     for i in 1:S
         z[i, 1] = rand(rng) < ψ1 ? 1 : 0
         for t in 2:T
@@ -849,11 +907,13 @@ function simulate_dynamic_occupancy(rng::AbstractRNG, S::Integer, T::Integer, K:
             Y[i, t, j] = (z[i, t] == 1 && rand(rng) < pv[t]) ? 1 : 0
         end
     end
-    return (; data=DynamicOccupancyData(Y), z, detections=Y)
+    return (; data = DynamicOccupancyData(Y), z, detections = Y)
 end
 
-function simulate_dynamic_occupancy(S::Integer, T::Integer, K::Integer, ψ1::Real, γ, ε, p;
-                                    seed::Integer=1)
+function simulate_dynamic_occupancy(
+        S::Integer, T::Integer, K::Integer, ψ1::Real, γ, ε, p;
+        seed::Integer = 1
+    )
     return simulate_dynamic_occupancy(Xoshiro(seed), S, T, K, ψ1, γ, ε, p)
 end
 
@@ -874,15 +934,19 @@ Ecol* 45:1321–1329; Dorazio & Erickson 2018, *Mol Ecol Resour* 18:368–380).
   (and optional false-positive rate `q` when `A_{ij} = 0`).
 """
 struct MultiscaleOccupancyData
-    detections::Array{Union{Missing,Int},3}
+    detections::Array{Union{Missing, Int}, 3}
 end
 
-function MultiscaleOccupancyData(detections::AbstractArray{<:Any,3})
+function MultiscaleOccupancyData(detections::AbstractArray{<:Any, 3})
     S, J, K = size(detections)
     (S >= 1 && J >= 1 && K >= 1) ||
-        throw(MonitoringDomainError(:detections, size(detections),
-                                    "need S >= 1 sites, J >= 1 samples, K >= 1 replicates"))
-    out = Array{Union{Missing,Int},3}(undef, S, J, K)
+        throw(
+        MonitoringDomainError(
+            :detections, size(detections),
+            "need S >= 1 sites, J >= 1 samples, K >= 1 replicates"
+        )
+    )
+    out = Array{Union{Missing, Int}, 3}(undef, S, J, K)
     for j in 1:J
         out[:, j, :] .= _validate_binary_matrix(view(detections, :, j, :), false)
     end
@@ -910,8 +974,8 @@ struct MultiscaleOccupancyModel <: AbstractMonitoringFit
     theta_se::Float64
     p::Float64
     p_se::Float64
-    q::Union{Nothing,Float64}
-    q_se::Union{Nothing,Float64}
+    q::Union{Nothing, Float64}
+    q_se::Union{Nothing, Float64}
     p_sample::Float64
     p_site::Float64
     conditional_occupancy::Vector{Float64}
@@ -927,8 +991,10 @@ struct MultiscaleOccupancyModel <: AbstractMonitoringFit
     rank_deficiency::Int
 end
 
-function _ms_edna_loglik(data::MultiscaleOccupancyData, θ::AbstractVector{U},
-                         fp::Bool) where {U<:Real}
+function _ms_edna_loglik(
+        data::MultiscaleOccupancyData, θ::AbstractVector{U},
+        fp::Bool
+    ) where {U <: Real}
     Y = data.detections
     S, J, K = size(Y)
     R = promote_type(U, Float64)
@@ -1014,23 +1080,31 @@ Fit the 3-level multiscale eDNA occupancy model (Nichols et al. 2008; Dorazio & 
 2018) by maximum likelihood using `ForwardDiff` gradients and observed Fisher information.
 Set `false_positive = true` to estimate a PCR replicate false-positive probability `q < p`.
 """
-function fit_multiscale_occupancy(data::MultiscaleOccupancyData;
-                                  false_positive::Bool=false,
-                                  maxiter::Integer=1000,
-                                  g_tol::Real=1e-8)
+function fit_multiscale_occupancy(
+        data::MultiscaleOccupancyData;
+        false_positive::Bool = false,
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8
+    )
     Y = data.detections
     S, J, K = size(Y)
     naive = count(i -> any(==(1), skipmissing(view(Y, i, :, :))), 1:S) / S
     starts = if false_positive
-        [[logit(_clamp_prob(naive, 0.1)), logit(0.6), logit(0.7), logit(0.05)],
-         [0.0, 0.0, logit(0.8), logit(0.02)]]
+        [
+            [logit(_clamp_prob(naive, 0.1)), logit(0.6), logit(0.7), logit(0.05)],
+            [0.0, 0.0, logit(0.8), logit(0.02)],
+        ]
     else
-        [[logit(_clamp_prob(naive * 1.15, 0.1)), logit(0.6), logit(0.7)],
-         [0.0, 0.0, 0.5]]
+        [
+            [logit(_clamp_prob(naive * 1.15, 0.1)), logit(0.6), logit(0.7)],
+            [0.0, 0.0, 0.5],
+        ]
     end
-    fit = _optimize_mle(_MSEdnaNLL(data, false_positive), starts[1];
-                        model=:MultiscaleOccupancyModel, restarts=starts[2:end],
-                        maxiter, g_tol)
+    fit = _optimize_mle(
+        _MSEdnaNLL(data, false_positive), starts[1];
+        model = :MultiscaleOccupancyModel, restarts = starts[2:end],
+        maxiter, g_tol
+    )
     θ = fit.coef
     V = fit.vcov
     tf = _MSEdnaNatTransform(false_positive)
@@ -1082,15 +1156,17 @@ function fit_multiscale_occupancy(data::MultiscaleOccupancyData;
     d = length(θ)
     k_est = max(1, d - fit.rank_deficiency)
     pnames = false_positive ? [:logit_psi, :logit_theta, :logit_p, :logit_q_ratio] :
-             [:logit_psi, :logit_theta, :logit_p]
-    return MultiscaleOccupancyModel(data, θ, V, fit.se, pnames, ψ, ses[1], θa, ses[2],
-                                    p, ses[3], q, q_se, p_sample, p_site, cond, naive,
-                                    fit.loglik, k_est, S, _aic(fit.loglik, k_est),
-                                    _aicc(fit.loglik, k_est, S), fit.converged,
-                                    fit.iterations, fit.gradient_norm, fit.rank_deficiency)
+        [:logit_psi, :logit_theta, :logit_p]
+    return MultiscaleOccupancyModel(
+        data, θ, V, fit.se, pnames, ψ, ses[1], θa, ses[2],
+        p, ses[3], q, q_se, p_sample, p_site, cond, naive,
+        fit.loglik, k_est, S, _aic(fit.loglik, k_est),
+        _aicc(fit.loglik, k_est, S), fit.converged,
+        fit.iterations, fit.gradient_norm, fit.rank_deficiency
+    )
 end
 
-function fit_multiscale_occupancy(detections::AbstractArray{<:Any,3}; kwargs...)
+function fit_multiscale_occupancy(detections::AbstractArray{<:Any, 3}; kwargs...)
     return fit_multiscale_occupancy(MultiscaleOccupancyData(detections); kwargs...)
 end
 
@@ -1101,8 +1177,10 @@ end
 Simulate 3-level eDNA occupancy data across `S` sites, `J` water samples per site, and `K`
 qPCR replicates per sample. Returns `(; data::MultiscaleOccupancyData, z, a, detections)`.
 """
-function simulate_multiscale_occupancy(rng::AbstractRNG, S::Integer, J::Integer, K::Integer,
-                                       ψ::Real, θ::Real, p::Real; q::Real=0.0)
+function simulate_multiscale_occupancy(
+        rng::AbstractRNG, S::Integer, J::Integer, K::Integer,
+        ψ::Real, θ::Real, p::Real; q::Real = 0.0
+    )
     (S >= 1 && J >= 1 && K >= 1) ||
         throw(MonitoringDomainError(:dimensions, (S, J, K), "need S>=1, J>=1, K>=1"))
     (0 <= ψ <= 1) || throw(MonitoringDomainError(:psi, ψ, "ψ must lie in [0, 1]"))
@@ -1111,7 +1189,7 @@ function simulate_multiscale_occupancy(rng::AbstractRNG, S::Integer, J::Integer,
     (0 <= q <= 1) || throw(MonitoringDomainError(:q, q, "q must lie in [0, 1]"))
     z = [rand(rng) < ψ ? 1 : 0 for _ in 1:S]
     a = Matrix{Int}(undef, S, J)
-    Y = Array{Union{Missing,Int},3}(undef, S, J, K)
+    Y = Array{Union{Missing, Int}, 3}(undef, S, J, K)
     for i in 1:S, j in 1:J
         aij = (z[i] == 1 && rand(rng) < θ) ? 1 : 0
         a[i, j] = aij
@@ -1120,10 +1198,12 @@ function simulate_multiscale_occupancy(rng::AbstractRNG, S::Integer, J::Integer,
             Y[i, j, k] = rand(rng) < prob ? 1 : 0
         end
     end
-    return (; data=MultiscaleOccupancyData(Y), z, a, detections=Y)
+    return (; data = MultiscaleOccupancyData(Y), z, a, detections = Y)
 end
 
-function simulate_multiscale_occupancy(S::Integer, J::Integer, K::Integer, ψ::Real, θ::Real,
-                                       p::Real; seed::Integer=1, q::Real=0.0)
+function simulate_multiscale_occupancy(
+        S::Integer, J::Integer, K::Integer, ψ::Real, θ::Real,
+        p::Real; seed::Integer = 1, q::Real = 0.0
+    )
     return simulate_multiscale_occupancy(Xoshiro(seed), S, J, K, ψ, θ, p; q)
 end

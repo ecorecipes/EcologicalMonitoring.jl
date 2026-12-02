@@ -28,22 +28,32 @@ where `p* = 1 - (1 - p)^K` and total survey cost is `C = S (c_0 + K c_1)` (`c_0 
 (desired standard error of `ψ̂`, minimising total cost); if neither is given, `budget = 100`
 is used. Returns `(; K, S, expected_se, asymptotic_var, p_star, total_cost, profile)`.
 """
-function optimal_occupancy_design(ψ::Real, p::Real;
-                                  budget::Union{Nothing,Real}=nothing,
-                                  site_cost::Real=0.0,
-                                  visit_cost::Real=1.0,
-                                  max_visits::Integer=20,
-                                  target_se::Union{Nothing,Real}=nothing)
+function optimal_occupancy_design(
+        ψ::Real, p::Real;
+        budget::Union{Nothing, Real} = nothing,
+        site_cost::Real = 0.0,
+        visit_cost::Real = 1.0,
+        max_visits::Integer = 20,
+        target_se::Union{Nothing, Real} = nothing
+    )
     (0 < ψ < 1) || throw(MonitoringDomainError(:psi, ψ, "ψ must lie strictly in (0, 1)"))
     (0 < p < 1) || throw(MonitoringDomainError(:p, p, "p must lie strictly in (0, 1)"))
     (site_cost >= 0 && visit_cost > 0) ||
-        throw(DesignError(:optimal_occupancy_design,
-                          "site_cost must be >= 0 and visit_cost must be > 0"))
+        throw(
+        DesignError(
+            :optimal_occupancy_design,
+            "site_cost must be >= 0 and visit_cost must be > 0"
+        )
+    )
     max_visits >= 2 ||
         throw(DesignError(:optimal_occupancy_design, "max_visits must be >= 2"))
     if budget !== nothing && target_se !== nothing
-        throw(DesignError(:optimal_occupancy_design,
-                          "specify either `budget` or `target_se`, not both"))
+        throw(
+            DesignError(
+                :optimal_occupancy_design,
+                "specify either `budget` or `target_se`, not both"
+            )
+        )
     end
     ψf, pf = Float64(ψ), Float64(p)
     c0, c1 = Float64(site_cost), Float64(visit_cost)
@@ -60,9 +70,13 @@ function optimal_occupancy_design(ψ::Real, p::Real;
             cost = S * (c0 + K * c1)
             se = sqrt(vf / S)
             p_star = 1.0 - (1.0 - pf)^K
-            push!(profile,
-                  (; K, S, expected_se=se, asymptotic_var=vf / S, p_star,
-                   total_cost=cost))
+            push!(
+                profile,
+                (;
+                    K, S, expected_se = se, asymptotic_var = vf / S, p_star,
+                    total_cost = cost,
+                )
+            )
             if cost < best_obj
                 best_obj = cost
                 best_idx = length(profile)
@@ -81,21 +95,31 @@ function optimal_occupancy_design(ψ::Real, p::Real;
             se = sqrt(avar)
             p_star = 1.0 - (1.0 - pf)^K
             cost = S * per_site
-            push!(profile,
-                  (; K, S, expected_se=se, asymptotic_var=avar, p_star,
-                   total_cost=cost))
+            push!(
+                profile,
+                (;
+                    K, S, expected_se = se, asymptotic_var = avar, p_star,
+                    total_cost = cost,
+                )
+            )
             if avar < best_obj
                 best_obj = avar
                 best_idx = length(profile)
             end
         end
         best_idx == 0 &&
-            throw(DesignError(:optimal_occupancy_design,
-                              "budget $B is too small to survey even 1 site with 2 visits"))
+            throw(
+            DesignError(
+                :optimal_occupancy_design,
+                "budget $B is too small to survey even 1 site with 2 visits"
+            )
+        )
     end
     best = profile[best_idx]
-    return (; best.K, best.S, best.expected_se, best.asymptotic_var, best.p_star,
-            best.total_cost, profile)
+    return (;
+        best.K, best.S, best.expected_se, best.asymptotic_var, best.p_star,
+        best.total_cost, profile,
+    )
 end
 
 # Exact 1-site 3×3 Fisher information matrix for 3-level eDNA occupancy (ψ, θ, p).
@@ -141,7 +165,7 @@ function (f::_EdnaLogPPos)(x::AbstractVector)
     ψ, θ, p = x[1], x[2], x[3]
     q0 = (1.0 - θ) + θ * (1.0 - p)^f.K
     return f.log_comb + log(ψ) + (f.J - f.a) * log(q0) + f.a * log(θ) + f.b * log(p) +
-           (f.a * f.K - f.b) * log(1.0 - p)
+        (f.a * f.K - f.b) * log(1.0 - p)
 end
 
 function _edna_single_site_fisher(ψ::Float64, θ::Float64, p::Float64, J::Int, K::Int)
@@ -206,21 +230,31 @@ per site × qPCR replicates per sample) minimising the exact Fisher-information 
 variance of `ψ̂` subject to total cost `S (c_site + J (c_sample + K c_pcr)) ≤ budget`
 (Nichols et al. 2008; Dorazio & Erickson 2018).
 """
-function optimal_edna_design(ψ::Real, θ::Real, p::Real;
-                             budget::Real,
-                             site_cost::Real=10.0,
-                             sample_cost::Real=3.0,
-                             pcr_cost::Real=1.0,
-                             max_samples::Integer=8,
-                             max_pcrs::Integer=8)
+function optimal_edna_design(
+        ψ::Real, θ::Real, p::Real;
+        budget::Real,
+        site_cost::Real = 10.0,
+        sample_cost::Real = 3.0,
+        pcr_cost::Real = 1.0,
+        max_samples::Integer = 8,
+        max_pcrs::Integer = 8
+    )
     (0 < ψ < 1 && 0 < θ < 1 && 0 < p < 1) ||
-        throw(MonitoringDomainError(:edna_params, (ψ, θ, p),
-                                    "ψ, θ, and p must lie strictly in (0, 1)"))
+        throw(
+        MonitoringDomainError(
+            :edna_params, (ψ, θ, p),
+            "ψ, θ, and p must lie strictly in (0, 1)"
+        )
+    )
     (budget > 0 && site_cost >= 0 && sample_cost >= 0 && pcr_cost > 0) ||
         throw(DesignError(:optimal_edna_design, "invalid cost or budget parameters"))
     (max_samples >= 2 && max_pcrs >= 2) ||
-        throw(DesignError(:optimal_edna_design,
-                          "max_samples and max_pcrs must be >= 2 for identifiability"))
+        throw(
+        DesignError(
+            :optimal_edna_design,
+            "max_samples and max_pcrs must be >= 2 for identifiability"
+        )
+    )
     ψf, θf, pf = Float64(ψ), Float64(θ), Float64(p)
     B = Float64(budget)
     cs, cj, ck = Float64(site_cost), Float64(sample_cost), Float64(pcr_cost)
@@ -233,26 +267,36 @@ function optimal_edna_design(ψ::Real, θ::Real, p::Real;
         S < 1 && continue
         I1 = _edna_single_site_fisher(ψf, θf, pf, J, K)
         F = eigen(I1)
-        minimum(F.values) <= 1e-12 && continue
+        minimum(F.values) <= 1.0e-12 && continue
         V1 = inv(I1)
         avar = V1[1, 1] / S
         avar > 0 || continue
         p_sample = θf * (1.0 - (1.0 - pf)^K)
         p_site = 1.0 - (1.0 - p_sample)^J
-        push!(designs,
-              (; S, J, K, expected_se=sqrt(avar), asymptotic_var=avar,
-               p_sample, p_site, total_cost=S * per_site))
+        push!(
+            designs,
+            (;
+                S, J, K, expected_se = sqrt(avar), asymptotic_var = avar,
+                p_sample, p_site, total_cost = S * per_site,
+            )
+        )
         if avar < best_var
             best_var = avar
             best_idx = length(designs)
         end
     end
     best_idx == 0 &&
-        throw(DesignError(:optimal_edna_design,
-                          "budget $B cannot afford any identifiable (J>=2, K>=2) eDNA design"))
+        throw(
+        DesignError(
+            :optimal_edna_design,
+            "budget $B cannot afford any identifiable (J>=2, K>=2) eDNA design"
+        )
+    )
     best = designs[best_idx]
-    return OptimalEDNADesign(best.S, best.J, best.K, best.expected_se, best.asymptotic_var,
-                             best.p_sample, best.p_site, best.total_cost, designs)
+    return OptimalEDNADesign(
+        best.S, best.J, best.K, best.expected_se, best.asymptotic_var,
+        best.p_sample, best.p_site, best.total_cost, designs
+    )
 end
 
 # ==============================================================================
@@ -275,27 +319,36 @@ impact interaction `δ = (μ_IA - μ_IB) - (μ_CA - μ_CB) = effect_size`.
   and `:poisson` counts (with `baseline_mean` and multiplicative/additive shift).
 """
 function baci_power(;
-                    effect_size::Real,
-                    sigma_obs::Real=1.0,
-                    sigma_site::Real=0.0,
-                    n_control::Integer,
-                    n_impact::Integer,
-                    n_before::Integer,
-                    n_after::Integer,
-                    alpha::Real=0.05,
-                    paired::Bool=true,
-                    model::Symbol=:gaussian,
-                    baseline_mean::Real=10.0,
-                    n_sim::Integer=0,
-                    seed::Integer=1)
+        effect_size::Real,
+        sigma_obs::Real = 1.0,
+        sigma_site::Real = 0.0,
+        n_control::Integer,
+        n_impact::Integer,
+        n_before::Integer,
+        n_after::Integer,
+        alpha::Real = 0.05,
+        paired::Bool = true,
+        model::Symbol = :gaussian,
+        baseline_mean::Real = 10.0,
+        n_sim::Integer = 0,
+        seed::Integer = 1
+    )
     (n_control >= 2 && n_impact >= 2 && n_before >= 1 && n_after >= 1) ||
-        throw(DesignError(:baci_power,
-                          "need n_control >= 2, n_impact >= 2, n_before >= 1, n_after >= 1"))
+        throw(
+        DesignError(
+            :baci_power,
+            "need n_control >= 2, n_impact >= 2, n_before >= 1, n_after >= 1"
+        )
+    )
     (0 < alpha < 1) ||
         throw(MonitoringDomainError(:alpha, alpha, "alpha must lie in (0, 1)"))
     (sigma_obs > 0 && sigma_site >= 0) ||
-        throw(MonitoringDomainError(:sigma_obs, sigma_obs,
-                                    "sigma_obs must be > 0 and sigma_site >= 0"))
+        throw(
+        MonitoringDomainError(
+            :sigma_obs, sigma_obs,
+            "sigma_obs must be > 0 and sigma_site >= 0"
+        )
+    )
     model in (:gaussian, :poisson) ||
         throw(ArgumentError("model must be :gaussian or :poisson, got :$model"))
     δ = Float64(effect_size)
@@ -304,17 +357,23 @@ function baci_power(;
     inv_sites = (1.0 / n_control + 1.0 / n_impact)
     if n_sim == 0
         model === :gaussian ||
-            throw(DesignError(:baci_power,
-                              "set n_sim > 0 for Monte Carlo power under :$model"))
+            throw(
+            DesignError(
+                :baci_power,
+                "set n_sim > 0 for Monte Carlo power under :$model"
+            )
+        )
         var_diff_site = inv_time * Float64(sigma_obs)^2 +
-                        (paired ? 0.0 : 2.0 * Float64(sigma_site)^2)
+            (paired ? 0.0 : 2.0 * Float64(sigma_site)^2)
         se_eff = sqrt(var_diff_site * inv_sites)
         ncp = abs(δ) / se_eff
         tcrit = quantile(TDist(df), 1.0 - Float64(alpha) / 2.0)
         d_nt = NoncentralT(df, ncp)
         pwr = ccdf(d_nt, tcrit) + cdf(d_nt, -tcrit)
-        return (; power=pwr, noncentrality=ncp, se_effect=se_eff, df, alpha=Float64(alpha),
-                effect_size=δ, method=:analytical)
+        return (;
+            power = pwr, noncentrality = ncp, se_effect = se_eff, df, alpha = Float64(alpha),
+            effect_size = δ, method = :analytical,
+        )
     end
     rng = Xoshiro(seed)
     tcrit = quantile(TDist(df), 1.0 - Float64(alpha) / 2.0)
@@ -337,10 +396,10 @@ function baci_power(;
                 ma = μ0 + u_a + (σo / sqrt(na)) * randn(rng)
                 diff_c[s] = ma - mb
             else
-                λb = max(μ0 * exp(u_b), 1e-6)
-                λa = max(μ0 * exp(u_a), 1e-6)
+                λb = max(μ0 * exp(u_b), 1.0e-6)
+                λa = max(μ0 * exp(u_a), 1.0e-6)
                 diff_c[s] = (rand(rng, Poisson(na * λa)) / na) -
-                            (rand(rng, Poisson(nb * λb)) / nb)
+                    (rand(rng, Poisson(nb * λb)) / nb)
             end
         end
         for s in 1:ni
@@ -351,21 +410,23 @@ function baci_power(;
                 ma = μ0 + δ + u_a + (σo / sqrt(na)) * randn(rng)
                 diff_i[s] = ma - mb
             else
-                λb = max(μ0 * exp(u_b), 1e-6)
-                λa = max((μ0 + δ) * exp(u_a), 1e-6)
+                λb = max(μ0 * exp(u_b), 1.0e-6)
+                λa = max((μ0 + δ) * exp(u_a), 1.0e-6)
                 diff_i[s] = (rand(rng, Poisson(na * λa)) / na) -
-                            (rand(rng, Poisson(nb * λb)) / nb)
+                    (rand(rng, Poisson(nb * λb)) / nb)
             end
         end
         d_hat = mean(diff_i) - mean(diff_c)
         sp2 = ((ni - 1) * var(diff_i) + (nc - 1) * var(diff_c)) / df
-        se_hat = sqrt(max(sp2, 1e-30) * inv_sites)
+        se_hat = sqrt(max(sp2, 1.0e-30) * inv_sites)
         abs(d_hat / se_hat) >= tcrit && (rejects += 1)
     end
     pwr = rejects / Int(n_sim)
     mc_se = sqrt(pwr * (1.0 - pwr) / Int(n_sim))
-    return (; power=pwr, mc_se, df, alpha=Float64(alpha), effect_size=δ, n_sim=Int(n_sim),
-            method=:monte_carlo)
+    return (;
+        power = pwr, mc_se, df, alpha = Float64(alpha), effect_size = δ, n_sim = Int(n_sim),
+        method = :monte_carlo,
+    )
 end
 
 """
@@ -378,24 +439,33 @@ years across `n_sites` sites with log-scale observation noise `sigma_obs` and an
 variation `sigma_process` (Gerrodette 1987; Sims et al. 2006).
 """
 function trend_power(;
-                     annual_change::Real,
-                     n_years::Integer,
-                     n_sites::Integer=1,
-                     sigma_obs::Real,
-                     sigma_process::Real=0.0,
-                     alpha::Real=0.05,
-                     two_sided::Bool=true,
-                     n_sim::Integer=0,
-                     seed::Integer=1)
+        annual_change::Real,
+        n_years::Integer,
+        n_sites::Integer = 1,
+        sigma_obs::Real,
+        sigma_process::Real = 0.0,
+        alpha::Real = 0.05,
+        two_sided::Bool = true,
+        n_sim::Integer = 0,
+        seed::Integer = 1
+    )
     n_years >= 3 ||
         throw(DesignError(:trend_power, "need n_years >= 3 for regression slope inference"))
     n_sites >= 1 || throw(DesignError(:trend_power, "need n_sites >= 1"))
     (annual_change > -1.0) ||
-        throw(MonitoringDomainError(:annual_change, annual_change,
-                                    "annual_change must exceed -1"))
+        throw(
+        MonitoringDomainError(
+            :annual_change, annual_change,
+            "annual_change must exceed -1"
+        )
+    )
     (sigma_obs >= 0 && sigma_process >= 0 && (sigma_obs > 0 || sigma_process > 0)) ||
-        throw(MonitoringDomainError(:sigma_obs, sigma_obs,
-                                    "at least one of sigma_obs or sigma_process must be > 0"))
+        throw(
+        MonitoringDomainError(
+            :sigma_obs, sigma_obs,
+            "at least one of sigma_obs or sigma_process must be > 0"
+        )
+    )
     (0 < alpha < 1) ||
         throw(MonitoringDomainError(:alpha, alpha, "alpha must lie in (0, 1)"))
     T = Int(n_years)
@@ -416,14 +486,16 @@ function trend_power(;
             d_nt = NoncentralT(df, ncp)
             pwr = ccdf(d_nt, tcrit)
         end
-        return (; power=pwr, slope=β, se_slope=se_β, df, alpha=Float64(alpha), n_years=T,
-                n_sites=S, method=:analytical)
+        return (;
+            power = pwr, slope = β, se_slope = se_β, df, alpha = Float64(alpha), n_years = T,
+            n_sites = S, method = :analytical,
+        )
     end
     rng = Xoshiro(seed)
     ts = collect(1.0:Float64(T))
     tc = ts .- mean(ts)
     tcrit = two_sided ? quantile(TDist(df), 1.0 - Float64(alpha) / 2.0) :
-            quantile(TDist(df), 1.0 - Float64(alpha))
+        quantile(TDist(df), 1.0 - Float64(alpha))
     rejects = 0
     σo_mean = Float64(sigma_obs) / sqrt(S)
     σp = Float64(sigma_process)
@@ -439,15 +511,17 @@ function trend_power(;
         b_hat = dot(tc, y) / S_tt
         a_hat = mean(y)
         rss = sum((y[t] - (a_hat + b_hat * tc[t]))^2 for t in 1:T)
-        se_hat = sqrt(max(rss / df, 1e-30) / S_tt)
+        se_hat = sqrt(max(rss / df, 1.0e-30) / S_tt)
         tstat = b_hat / se_hat
         hit = two_sided ? (abs(tstat) >= tcrit) : ((β >= 0 ? tstat : -tstat) >= tcrit)
         hit && (rejects += 1)
     end
     pwr = rejects / Int(n_sim)
     mc_se = sqrt(pwr * (1.0 - pwr) / Int(n_sim))
-    return (; power=pwr, mc_se, slope=β, se_slope=se_β, df, alpha=Float64(alpha), n_years=T,
-            n_sites=S, n_sim=Int(n_sim), method=:monte_carlo)
+    return (;
+        power = pwr, mc_se, slope = β, se_slope = se_β, df, alpha = Float64(alpha), n_years = T,
+        n_sites = S, n_sim = Int(n_sim), method = :monte_carlo,
+    )
 end
 
 # ==============================================================================
@@ -463,12 +537,16 @@ Test with Type I error `alpha` and Type II error `beta`:
 - `lower = log(β / (1 - α))` (accept `H_0` when cumulative LLR ≤ `lower`),
 - `upper = log((1 - β) / α)` (reject `H_0` in favour of `H_1` when cumulative LLR ≥ `upper`).
 """
-function sprt_thresholds(; alpha::Real=0.05, beta::Real=0.10)
+function sprt_thresholds(; alpha::Real = 0.05, beta::Real = 0.1)
     (0 < alpha < 0.5 && 0 < beta < 0.5 && alpha + beta < 1) ||
-        throw(DesignError(:sprt_thresholds,
-                          "alpha and beta must lie in (0, 0.5) with alpha + beta < 1"))
+        throw(
+        DesignError(
+            :sprt_thresholds,
+            "alpha and beta must lie in (0, 0.5) with alpha + beta < 1"
+        )
+    )
     a, b = Float64(alpha), Float64(beta)
-    return (; lower=log(b / (1.0 - a)), upper=log((1.0 - b) / a), alpha=a, beta=b)
+    return (; lower = log(b / (1.0 - a)), upper = log((1.0 - b) / a), alpha = a, beta = b)
 end
 
 """
@@ -487,13 +565,15 @@ Returns `(; decision, stopping_n, llr, final_llr, lower, upper, asn_h0, asn_h1)`
 `decision ∈ (:accept_h0, :reject_h0, :continue)` and `asn_h0`, `asn_h1` are Wald's
 approximate expected sample numbers under `H_0` and `H_1`.
 """
-function sprt_test(observations::AbstractVector{<:Real};
-                   h0::Real,
-                   h1::Real,
-                   distribution::Symbol=:bernoulli,
-                   sigma::Real=1.0,
-                   alpha::Real=0.05,
-                   beta::Real=0.10)
+function sprt_test(
+        observations::AbstractVector{<:Real};
+        h0::Real,
+        h1::Real,
+        distribution::Symbol = :bernoulli,
+        sigma::Real = 1.0,
+        alpha::Real = 0.05,
+        beta::Real = 0.1
+    )
     distribution in (:bernoulli, :poisson, :normal) ||
         throw(ArgumentError("distribution must be :bernoulli, :poisson, or :normal"))
     h0 == h1 && throw(DesignError(:sprt_test, "h0 and h1 must differ"))
@@ -506,12 +586,20 @@ function sprt_test(observations::AbstractVector{<:Real};
     stopping_n = nothing
     if distribution === :bernoulli
         (0 < θ0 < 1 && 0 < θ1 < 1) ||
-            throw(MonitoringDomainError(:h0, (θ0, θ1),
-                                        "Bernoulli h0, h1 must lie in (0, 1)"))
+            throw(
+            MonitoringDomainError(
+                :h0, (θ0, θ1),
+                "Bernoulli h0, h1 must lie in (0, 1)"
+            )
+        )
         for (i, y) in enumerate(observations)
             (y == 0 || y == 1) ||
-                throw(MonitoringDomainError(:observations, y,
-                                            "Bernoulli data must be 0 or 1"))
+                throw(
+                MonitoringDomainError(
+                    :observations, y,
+                    "Bernoulli data must be 0 or 1"
+                )
+            )
             acc += y == 1 ? log(θ1 / θ0) : log((1.0 - θ1) / (1.0 - θ0))
             llr[i] = acc
             if stopping_n === nothing
@@ -531,8 +619,12 @@ function sprt_test(observations::AbstractVector{<:Real};
             throw(MonitoringDomainError(:h0, (θ0, θ1), "Poisson h0, h1 must be positive"))
         for (i, y) in enumerate(observations)
             (y >= 0 && y == floor(y)) ||
-                throw(MonitoringDomainError(:observations, y,
-                                            "Poisson data must be nonnegative integers"))
+                throw(
+                MonitoringDomainError(
+                    :observations, y,
+                    "Poisson data must be nonnegative integers"
+                )
+            )
             acc += y * log(θ1 / θ0) - (θ1 - θ0)
             llr[i] = acc
             if stopping_n === nothing
@@ -568,18 +660,20 @@ function sprt_test(observations::AbstractVector{<:Real};
     end
     asn_h0 = (thr.alpha * thr.upper + (1.0 - thr.alpha) * thr.lower) / kl0
     asn_h1 = ((1.0 - thr.beta) * thr.upper + thr.beta * thr.lower) / kl1
-    return (; decision, stopping_n, llr, final_llr=isempty(llr) ? 0.0 : llr[end],
-            lower=thr.lower, upper=thr.upper, asn_h0, asn_h1)
+    return (;
+        decision, stopping_n, llr, final_llr = isempty(llr) ? 0.0 : llr[end],
+        lower = thr.lower, upper = thr.upper, asn_h0, asn_h1,
+    )
 end
 
 # ==============================================================================
 # 4. Exact Observation Channel Algebra
 # ==============================================================================
 
-_channel_default_atol(::Type{<:Union{Integer,Rational}}) = 0
-_channel_default_atol(::Type{<:Real}) = 1e-8
+_channel_default_atol(::Type{<:Union{Integer, Rational}}) = 0
+_channel_default_atol(::Type{<:Real}) = 1.0e-8
 
-function _exact_prob_eltype(::Type{S}) where {S<:Real}
+function _exact_prob_eltype(::Type{S}) where {S <: Real}
     S <: Rational && return S
     S <: Bool && return Rational{Int}
     S <: Integer && return Rational{promote_type(S, Int)}
@@ -601,29 +695,39 @@ Exact `Rational` arithmetic is preserved through [`compose_channels`](@ref),
 constructors ([`occupancy_channel`](@ref), [`multiscale_edna_channel`](@ref),
 [`nmixture_channel`](@ref), [`cmr_detection_channel`](@ref)).
 """
-struct ObservationChannel{T<:Real}
+struct ObservationChannel{T <: Real}
     states::Vector{Symbol}
     observations::Vector{Symbol}
     likelihood::Matrix{T}
     state_name::Symbol
     obs_name::Symbol
-    function ObservationChannel{T}(states::AbstractVector,
-                                   observations::AbstractVector,
-                                   likelihood::AbstractMatrix{<:Real};
-                                   state_name::Symbol=:state,
-                                   obs_name::Symbol=:observation,
-                                   atol::Real=_channel_default_atol(T)) where {T<:Real}
+    function ObservationChannel{T}(
+            states::AbstractVector,
+            observations::AbstractVector,
+            likelihood::AbstractMatrix{<:Real};
+            state_name::Symbol = :state,
+            obs_name::Symbol = :observation,
+            atol::Real = _channel_default_atol(T)
+        ) where {T <: Real}
         st = Symbol[Symbol(s) for s in states]
         ob = Symbol[Symbol(o) for o in observations]
         isempty(st) && throw(MonitoringDomainError(:states, st, "states must be non-empty"))
         isempty(ob) &&
-            throw(MonitoringDomainError(:observations, ob,
-                                        "observations must be non-empty"))
+            throw(
+            MonitoringDomainError(
+                :observations, ob,
+                "observations must be non-empty"
+            )
+        )
         allunique(st) ||
             throw(MonitoringDomainError(:states, st, "state labels must be unique"))
         allunique(ob) ||
-            throw(MonitoringDomainError(:observations, ob,
-                                        "observation labels must be unique"))
+            throw(
+            MonitoringDomainError(
+                :observations, ob,
+                "observation labels must be unique"
+            )
+        )
         size(likelihood) == (length(ob), length(st)) ||
             throw(DimensionMismatch("likelihood must be $(length(ob))×$(length(st)), got $(size(likelihood))"))
         L = Matrix{T}(likelihood)
@@ -632,20 +736,30 @@ struct ObservationChannel{T<:Real}
             for i in axes(L, 1)
                 v = L[i, j]
                 (isfinite(v) && v >= -atol) ||
-                    throw(MonitoringDomainError(:likelihood, v,
-                                                "entries must be finite and nonnegative"))
+                    throw(
+                    MonitoringDomainError(
+                        :likelihood, v,
+                        "entries must be finite and nonnegative"
+                    )
+                )
                 col_sum += v
             end
             abs(col_sum - one(T)) <= atol ||
-                throw(MonitoringDomainError(:likelihood, col_sum,
-                                            "column $j ($(st[j])) sums to $col_sum, expected 1"))
+                throw(
+                MonitoringDomainError(
+                    :likelihood, col_sum,
+                    "column $j ($(st[j])) sums to $col_sum, expected 1"
+                )
+            )
         end
         return new{T}(st, ob, L, state_name, obs_name)
     end
 end
 
-function ObservationChannel(states::AbstractVector, observations::AbstractVector,
-                            likelihood::AbstractMatrix{T}; kwargs...) where {T<:Real}
+function ObservationChannel(
+        states::AbstractVector, observations::AbstractVector,
+        likelihood::AbstractMatrix{T}; kwargs...
+    ) where {T <: Real}
     return ObservationChannel{T}(states, observations, likelihood; kwargs...)
 end
 
@@ -655,17 +769,19 @@ Base.size(ch::ObservationChannel) = size(ch.likelihood)
 
 function Base.:(==)(a::ObservationChannel, b::ObservationChannel)
     return a.states == b.states && a.observations == b.observations &&
-           a.likelihood == b.likelihood
+        a.likelihood == b.likelihood
 end
 
 function Base.hash(ch::ObservationChannel, h::UInt)
-    return hash(ch.likelihood,
-                hash(ch.observations, hash(ch.states, hash(:ObservationChannel, h))))
+    return hash(
+        ch.likelihood,
+        hash(ch.observations, hash(ch.states, hash(:ObservationChannel, h)))
+    )
 end
 
 function Base.isapprox(a::ObservationChannel, b::ObservationChannel; kwargs...)
     return a.states == b.states && a.observations == b.observations &&
-           isapprox(a.likelihood, b.likelihood; kwargs...)
+        isapprox(a.likelihood, b.likelihood; kwargs...)
 end
 
 """
@@ -674,12 +790,14 @@ end
 Construct the exact identity observation channel `states → states` whose likelihood matrix
 is the identity matrix `I`.
 """
-function identity_channel(states::AbstractVector; name::Symbol=:state,
-                          T::Type{<:Real}=Rational{Int})
+function identity_channel(
+        states::AbstractVector; name::Symbol = :state,
+        T::Type{<:Real} = Rational{Int}
+    )
     st = Symbol[Symbol(s) for s in states]
     n = length(st)
     L = Matrix{T}(I, n, n)
-    return ObservationChannel{T}(st, copy(st), L; state_name=name, obs_name=name)
+    return ObservationChannel{T}(st, copy(st), L; state_name = name, obs_name = name)
 end
 
 """
@@ -690,19 +808,29 @@ Sequential composition of observation channels: given `ch1 : X → Y` and
 `X → Z` with column-stochastic likelihood matrix `ch2.likelihood * ch1.likelihood`.
 Preserves exact `Rational` arithmetic when all inputs are exact.
 """
-function compose_channels(ch1::ObservationChannel{T1},
-                          ch2::ObservationChannel{T2}) where {T1<:Real,T2<:Real}
+function compose_channels(
+        ch1::ObservationChannel{T1},
+        ch2::ObservationChannel{T2}
+    ) where {T1 <: Real, T2 <: Real}
     ch1.observations == ch2.states ||
-        throw(MonitoringDomainError(:states, (ch1.observations, ch2.states),
-                                    "cannot compose channels: codomain $(ch1.observations) != domain $(ch2.states)"))
+        throw(
+        MonitoringDomainError(
+            :states, (ch1.observations, ch2.states),
+            "cannot compose channels: codomain $(ch1.observations) != domain $(ch2.states)"
+        )
+    )
     R = promote_type(T1, T2)
     L = Matrix{R}(ch2.likelihood) * Matrix{R}(ch1.likelihood)
-    return ObservationChannel{R}(ch1.states, ch2.observations, L;
-                                 state_name=ch1.state_name, obs_name=ch2.obs_name)
+    return ObservationChannel{R}(
+        ch1.states, ch2.observations, L;
+        state_name = ch1.state_name, obs_name = ch2.obs_name
+    )
 end
 
-function compose_channels(ch1::ObservationChannel, ch2::ObservationChannel,
-                          ch3::ObservationChannel, rest::ObservationChannel...)
+function compose_channels(
+        ch1::ObservationChannel, ch2::ObservationChannel,
+        ch3::ObservationChannel, rest::ObservationChannel...
+    )
     acc = compose_channels(ch1, ch2)
     acc = compose_channels(acc, ch3)
     for ch in rest
@@ -726,19 +854,23 @@ out in column-major order (first factor varies fastest) so that
 `parallel_channels(ch1, ch2).likelihood == kron(ch2.likelihood, ch1.likelihood)`, matching
 `FiniteKernels.tensor_kernel` identically. Preserves exact `Rational` arithmetic.
 """
-function parallel_channels(ch1::ObservationChannel{T1},
-                           ch2::ObservationChannel{T2}) where {T1<:Real,T2<:Real}
+function parallel_channels(
+        ch1::ObservationChannel{T1},
+        ch2::ObservationChannel{T2}
+    ) where {T1 <: Real, T2 <: Real}
     R = promote_type(T1, T2)
     st = _pair_labels(ch1.states, ch2.states)
     ob = _pair_labels(ch1.observations, ch2.observations)
     L = kron(Matrix{R}(ch2.likelihood), Matrix{R}(ch1.likelihood))
     sname = Symbol(ch1.state_name, "_", ch2.state_name)
     oname = Symbol(ch1.obs_name, "_", ch2.obs_name)
-    return ObservationChannel{R}(st, ob, L; state_name=sname, obs_name=oname)
+    return ObservationChannel{R}(st, ob, L; state_name = sname, obs_name = oname)
 end
 
-function parallel_channels(ch1::ObservationChannel, ch2::ObservationChannel,
-                           ch3::ObservationChannel, rest::ObservationChannel...)
+function parallel_channels(
+        ch1::ObservationChannel, ch2::ObservationChannel,
+        ch3::ObservationChannel, rest::ObservationChannel...
+    )
     acc = parallel_channels(ch1, ch2)
     acc = parallel_channels(acc, ch3)
     for ch in rest
@@ -755,11 +887,17 @@ space (`ch1.states == ch2.states`), producing the joint channel `X → Y_1 × Y_
 product likelihood `P(y_1, y_2 | θ) = P_1(y_1 | θ) P_2(y_2 | θ)`.
 For example, combining visual search and eDNA sampling at the same site.
 """
-function joint_observation_channel(ch1::ObservationChannel{T1},
-                                   ch2::ObservationChannel{T2}) where {T1<:Real,T2<:Real}
+function joint_observation_channel(
+        ch1::ObservationChannel{T1},
+        ch2::ObservationChannel{T2}
+    ) where {T1 <: Real, T2 <: Real}
     ch1.states == ch2.states ||
-        throw(MonitoringDomainError(:states, (ch1.states, ch2.states),
-                                    "joint_observation_channel requires identical state alphabets"))
+        throw(
+        MonitoringDomainError(
+            :states, (ch1.states, ch2.states),
+            "joint_observation_channel requires identical state alphabets"
+        )
+    )
     R = promote_type(T1, T2)
     nx = length(ch1.states)
     ny1 = length(ch1.observations)
@@ -774,8 +912,10 @@ function joint_observation_channel(ch1::ObservationChannel{T1},
         end
     end
     oname = Symbol(ch1.obs_name, "_", ch2.obs_name)
-    return ObservationChannel{R}(ch1.states, ob, L; state_name=ch1.state_name,
-                                 obs_name=oname)
+    return ObservationChannel{R}(
+        ch1.states, ob, L; state_name = ch1.state_name,
+        obs_name = oname
+    )
 end
 
 function _validate_prior(prior::AbstractVector{<:Real}, n::Int)
@@ -800,8 +940,10 @@ end
 Push a prior belief vector `π` forward through `ch` to obtain the marginal observation
 distribution `p(y) = Σ_θ L[y, θ] π(θ)`. Preserves exact `Rational` arithmetic.
 """
-function marginal_observations(prior::AbstractVector{S},
-                               ch::ObservationChannel{T}) where {S<:Real,T<:Real}
+function marginal_observations(
+        prior::AbstractVector{S},
+        ch::ObservationChannel{T}
+    ) where {S <: Real, T <: Real}
     _validate_prior(prior, length(ch.states))
     R = promote_type(S, T)
     return Matrix{R}(ch.likelihood) * Vector{R}(prior)
@@ -823,8 +965,10 @@ Exact Bayesian inversion of `ch : Θ → 𝒴` against `prior` over `Θ`:
 
 Preserves exact `Rational` arithmetic whenever `prior` and `ch` are exact.
 """
-function posterior_belief(prior::AbstractVector{S},
-                          ch::ObservationChannel{T}) where {S<:Real,T<:Real}
+function posterior_belief(
+        prior::AbstractVector{S},
+        ch::ObservationChannel{T}
+    ) where {S <: Real, T <: Real}
     _validate_prior(prior, length(ch.states))
     R = _exact_prob_eltype(promote_type(S, T))
     ny, nx = size(ch.likelihood)
@@ -841,8 +985,8 @@ function posterior_belief(prior::AbstractVector{S},
         end
         evidence[y] = s
     end
-    posteriors = Vector{Union{Nothing,Vector{R}}}(undef, ny)
-    inverse = zeros(R, nx, ny)
+    posteriors = Vector{Union{Nothing, Vector{R}}}(undef, ny)
+    inverse = zeros(R, (nx, ny))
     for y in 1:ny
         ev = evidence[y]
         if ev <= zero(R)
@@ -860,26 +1004,40 @@ function posterior_belief(prior::AbstractVector{S},
     return (; evidence, joint, posteriors, inverse)
 end
 
-function posterior_belief(prior::AbstractVector, ch::ObservationChannel,
-                          obs::Union{Symbol,Integer})
+function posterior_belief(
+        prior::AbstractVector, ch::ObservationChannel,
+        obs::Union{Symbol, Integer}
+    )
     idx = if obs isa Symbol
         i = findfirst(==(obs), ch.observations)
         i === nothing &&
-            throw(MonitoringDomainError(:obs, obs,
-                                        "observation :$obs not in $(ch.observations)"))
+            throw(
+            MonitoringDomainError(
+                :obs, obs,
+                "observation :$obs not in $(ch.observations)"
+            )
+        )
         i
     else
         i = Int(obs)
         (1 <= i <= length(ch.observations)) ||
-            throw(MonitoringDomainError(:obs, obs,
-                                        "observation index $i out of 1:$(length(ch.observations))"))
+            throw(
+            MonitoringDomainError(
+                :obs, obs,
+                "observation index $i out of 1:$(length(ch.observations))"
+            )
+        )
         i
     end
     res = posterior_belief(prior, ch)
     post = res.posteriors[idx]
     post === nothing &&
-        throw(MonitoringDomainError(:obs, obs,
-                                    "observation $(ch.observations[idx]) has zero marginal probability"))
+        throw(
+        MonitoringDomainError(
+            :obs, obs,
+            "observation $(ch.observations[idx]) has zero marginal probability"
+        )
+    )
     return post
 end
 
@@ -891,8 +1049,10 @@ Compute the exact Shannon mutual information `I(Θ; Y)` (in bits when `base = 2.
 when `base = MathConstants.e`) between ecological state `Θ ~ prior` and observation
 `Y | Θ ~ ch`.
 """
-function shannon_mutual_information(prior::AbstractVector{<:Real}, ch::ObservationChannel;
-                                    base::Real=2.0)
+function shannon_mutual_information(
+        prior::AbstractVector{<:Real}, ch::ObservationChannel;
+        base::Real = 2.0
+    )
     base > 1 || throw(MonitoringDomainError(:base, base, "logarithm base must exceed 1"))
     res = posterior_belief(prior, ch)
     ny, nx = size(ch.likelihood)
@@ -916,14 +1076,18 @@ end
 # 5. Domain-specific ObservationChannel constructors (exact Rational-preserving)
 # ==============================================================================
 
-function _poisson_binomial_probs(ps::AbstractVector{T}) where {T<:Real}
+function _poisson_binomial_probs(ps::AbstractVector{T}) where {T <: Real}
     K = length(ps)
     probs = zeros(T, K + 1)
     probs[1] = one(T)
     for p in ps
         (0 <= p <= 1) ||
-            throw(MonitoringDomainError(:p_detect, p,
-                                        "detection probability must lie in [0, 1]"))
+            throw(
+            MonitoringDomainError(
+                :p_detect, p,
+                "detection probability must lie in [0, 1]"
+            )
+        )
         q = one(T) - p
         next = zeros(T, K + 1)
         for k in 0:K
@@ -947,12 +1111,14 @@ Construct the exact binomial (or Poisson–binomial for visit-varying `p_detect`
 occupancy detection-count channel mapping `[:unoccupied, :occupied]` to
 `[:d0, :d1, ..., :dK]`. Preserves exact `Rational` arithmetic when given rational rates.
 """
-function occupancy_channel(p_detect::Real, n_visits::Integer;
-                           fp_rate::Real=0,
-                           states::AbstractVector=[:unoccupied, :occupied],
-                           observations::Union{Nothing,AbstractVector}=nothing,
-                           state_name::Symbol=:occupancy,
-                           obs_name::Symbol=:detections)
+function occupancy_channel(
+        p_detect::Real, n_visits::Integer;
+        fp_rate::Real = 0,
+        states::AbstractVector = [:unoccupied, :occupied],
+        observations::Union{Nothing, AbstractVector} = nothing,
+        state_name::Symbol = :occupancy,
+        obs_name::Symbol = :detections
+    )
     n_visits >= 1 ||
         throw(MonitoringDomainError(:n_visits, n_visits, "n_visits must be >= 1"))
     (0 <= p_detect <= 1) ||
@@ -973,12 +1139,14 @@ function occupancy_channel(p_detect::Real, n_visits::Integer;
     return ObservationChannel{R}(states, obs, L; state_name, obs_name)
 end
 
-function occupancy_channel(p_detect::AbstractVector{<:Real};
-                           fp_rate=0,
-                           states::AbstractVector=[:unoccupied, :occupied],
-                           observations::Union{Nothing,AbstractVector}=nothing,
-                           state_name::Symbol=:occupancy,
-                           obs_name::Symbol=:detections)
+function occupancy_channel(
+        p_detect::AbstractVector{<:Real};
+        fp_rate = 0,
+        states::AbstractVector = [:unoccupied, :occupied],
+        observations::Union{Nothing, AbstractVector} = nothing,
+        state_name::Symbol = :occupancy,
+        obs_name::Symbol = :detections
+    )
     K = length(p_detect)
     K >= 1 || throw(MonitoringDomainError(:p_detect, p_detect, "need at least 1 visit"))
     fp_vec = fp_rate isa Real ? fill(fp_rate, K) : fp_rate
@@ -1001,10 +1169,12 @@ Stage 1 of a 3-level eDNA protocol: maps site occupancy (`[:unoccupied, :occupie
 number of water samples containing target eDNA (`[:a0, ..., :aJ]`). Preserves exact
 `Rational` arithmetic.
 """
-function edna_availability_channel(θ_avail::Real, n_samples::Integer;
-                                   states::AbstractVector=[:unoccupied, :occupied],
-                                   state_name::Symbol=:occupancy,
-                                   obs_name::Symbol=:available_samples)
+function edna_availability_channel(
+        θ_avail::Real, n_samples::Integer;
+        states::AbstractVector = [:unoccupied, :occupied],
+        state_name::Symbol = :occupancy,
+        obs_name::Symbol = :available_samples
+    )
     n_samples >= 1 ||
         throw(MonitoringDomainError(:n_samples, n_samples, "n_samples must be >= 1"))
     (0 <= θ_avail <= 1) ||
@@ -1012,7 +1182,7 @@ function edna_availability_channel(θ_avail::Real, n_samples::Integer;
     R = _exact_prob_eltype(typeof(θ_avail))
     θ = R(θ_avail)
     J = Int(n_samples)
-    L = zeros(R, J + 1, 2)
+    L = zeros(R, (J + 1, 2))
     L[1, 1] = one(R)
     for m in 0:J
         L[m + 1, 2] = binomial(J, m) * θ^m * (one(R) - θ)^(J - m)
@@ -1030,21 +1200,31 @@ Stage 2 of a 3-level eDNA protocol: maps the number of eDNA-positive water sampl
 out of `n_pcrs` (`[:s0, ..., :sJ]`), with optional PCR false-positive rate `fp_pcr`.
 Preserves exact `Rational` arithmetic.
 """
-function edna_pcr_channel(p_pcr::Real, n_samples::Integer, n_pcrs::Integer;
-                          fp_pcr::Real=0,
-                          state_name::Symbol=:available_samples,
-                          obs_name::Symbol=:positive_samples)
+function edna_pcr_channel(
+        p_pcr::Real, n_samples::Integer, n_pcrs::Integer;
+        fp_pcr::Real = 0,
+        state_name::Symbol = :available_samples,
+        obs_name::Symbol = :positive_samples
+    )
     (n_samples >= 1 && n_pcrs >= 1) ||
-        throw(MonitoringDomainError(:n_samples, (n_samples, n_pcrs),
-                                    "n_samples and n_pcrs must be >= 1"))
+        throw(
+        MonitoringDomainError(
+            :n_samples, (n_samples, n_pcrs),
+            "n_samples and n_pcrs must be >= 1"
+        )
+    )
     (0 <= p_pcr <= 1 && 0 <= fp_pcr <= 1) ||
-        throw(MonitoringDomainError(:p_pcr, (p_pcr, fp_pcr),
-                                    "p_pcr and fp_pcr must lie in [0, 1]"))
+        throw(
+        MonitoringDomainError(
+            :p_pcr, (p_pcr, fp_pcr),
+            "p_pcr and fp_pcr must lie in [0, 1]"
+        )
+    )
     R = _exact_prob_eltype(promote_type(typeof(p_pcr), typeof(fp_pcr)))
     p1 = one(R) - (one(R) - R(p_pcr))^Int(n_pcrs)
     p0 = one(R) - (one(R) - R(fp_pcr))^Int(n_pcrs)
     J = Int(n_samples)
-    L = zeros(R, J + 1, J + 1)
+    L = zeros(R, (J + 1, J + 1))
     for m in 0:J
         # Convolution of Binomial(m, p1) and Binomial(J - m, p0)
         for k1 in 0:m
@@ -1073,12 +1253,14 @@ Composite 3-level eDNA observation channel constructed by exact sequential compo
 `compose_channels(edna_availability_channel(θ_avail, n_samples), edna_pcr_channel(p_pcr,
 n_samples, n_pcrs; fp_pcr))`. Preserves exact `Rational` arithmetic when given exact inputs.
 """
-function multiscale_edna_channel(θ_avail::Real, p_pcr::Real, n_samples::Integer,
-                                 n_pcrs::Integer;
-                                 fp_pcr::Real=0,
-                                 states::AbstractVector=[:unoccupied, :occupied],
-                                 state_name::Symbol=:occupancy,
-                                 obs_name::Symbol=:positive_samples)
+function multiscale_edna_channel(
+        θ_avail::Real, p_pcr::Real, n_samples::Integer,
+        n_pcrs::Integer;
+        fp_pcr::Real = 0,
+        states::AbstractVector = [:unoccupied, :occupied],
+        state_name::Symbol = :occupancy,
+        obs_name::Symbol = :positive_samples
+    )
     c1 = edna_availability_channel(θ_avail, n_samples; states, state_name)
     c2 = edna_pcr_channel(p_pcr, n_samples, n_pcrs; fp_pcr, obs_name)
     return compose_channels(c1, c2)
@@ -1093,15 +1275,21 @@ Exact binomial-thinning observation channel for an N-mixture count protocol: map
 true abundance `N ∈ {0, ..., max_N}` to the observed count `y ∈ {0, ..., n_visits * max_N}`
 (`y ~ Binomial(n_visits * N, p_detect)`). Preserves exact `Rational` arithmetic.
 """
-function nmixture_channel(p_detect::Real, max_N::Integer;
-                          n_visits::Integer=1,
-                          states::Union{Nothing,AbstractVector}=nothing,
-                          observations::Union{Nothing,AbstractVector}=nothing,
-                          state_name::Symbol=:abundance,
-                          obs_name::Symbol=:count)
+function nmixture_channel(
+        p_detect::Real, max_N::Integer;
+        n_visits::Integer = 1,
+        states::Union{Nothing, AbstractVector} = nothing,
+        observations::Union{Nothing, AbstractVector} = nothing,
+        state_name::Symbol = :abundance,
+        obs_name::Symbol = :count
+    )
     (max_N >= 1 && n_visits >= 1) ||
-        throw(MonitoringDomainError(:max_N, (max_N, n_visits),
-                                    "max_N and n_visits must be >= 1"))
+        throw(
+        MonitoringDomainError(
+            :max_N, (max_N, n_visits),
+            "max_N and n_visits must be >= 1"
+        )
+    )
     (0 <= p_detect <= 1) ||
         throw(MonitoringDomainError(:p_detect, p_detect, "p_detect must lie in [0, 1]"))
     R = _exact_prob_eltype(typeof(p_detect))
@@ -1110,7 +1298,7 @@ function nmixture_channel(p_detect::Real, max_N::Integer;
     K = Int(n_visits)
     M = Int(max_N)
     max_y = K * M
-    L = zeros(R, max_y + 1, M + 1)
+    L = zeros(R, (max_y + 1, M + 1))
     for N in 0:M
         trials = K * N
         for y in 0:trials
@@ -1137,18 +1325,24 @@ Construct a capture–recapture observation channel (preserving exact `Rational`
   cohort `[:cohort_1, ..., :cohort_K]` to first-recapture outcome
   `[:recap_2, ..., :recap_T, :never]`.
 """
-function cmr_detection_channel(p_capture::Real, n_occasions::Integer;
-                               states::AbstractVector=[:not_present, :present],
-                               state_name::Symbol=:presence,
-                               obs_name::Symbol=:captures)
+function cmr_detection_channel(
+        p_capture::Real, n_occasions::Integer;
+        states::AbstractVector = [:not_present, :present],
+        state_name::Symbol = :presence,
+        obs_name::Symbol = :captures
+    )
     obs = Symbol[Symbol(:c, k) for k in 0:Int(n_occasions)]
-    return occupancy_channel(p_capture, n_occasions; fp_rate=0, states, observations=obs,
-                             state_name, obs_name)
+    return occupancy_channel(
+        p_capture, n_occasions; fp_rate = 0, states, observations = obs,
+        state_name, obs_name
+    )
 end
 
-function cmr_detection_channel(φ::AbstractVector{T1}, p::AbstractVector{T2};
-                               state_name::Symbol=:release_cohort,
-                               obs_name::Symbol=:first_recapture) where {T1<:Real,T2<:Real}
+function cmr_detection_channel(
+        φ::AbstractVector{T1}, p::AbstractVector{T2};
+        state_name::Symbol = :release_cohort,
+        obs_name::Symbol = :first_recapture
+    ) where {T1 <: Real, T2 <: Real}
     K = length(φ)
     (K >= 1 && length(p) == K) ||
         throw(DimensionMismatch("φ and p must have equal length >= 1"))
@@ -1157,7 +1351,7 @@ function cmr_detection_channel(φ::AbstractVector{T1}, p::AbstractVector{T2};
     pv = R[R(x) for x in p]
     all(x -> 0 <= x <= 1, φv) && all(x -> 0 <= x <= 1, pv) ||
         throw(MonitoringDomainError(:phi, (φ, p), "φ and p must lie in [0, 1]"))
-    L = zeros(R, K + 1, K)
+    L = zeros(R, (K + 1, K))
     for i in 1:K
         acc = φv[i]
         row_sum = zero(R)

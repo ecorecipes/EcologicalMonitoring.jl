@@ -21,9 +21,9 @@ Immutable container for repeated-count N-mixture abundance data (Royle 2004, *Bi
   on the logit link.
 """
 struct NMixtureData
-    counts::Matrix{Union{Missing,Int}}
+    counts::Matrix{Union{Missing, Int}}
     lambda_covariates::Matrix{Float64}
-    p_covariates::Array{Float64,3}
+    p_covariates::Array{Float64, 3}
     lambda_cov_names::Vector{Symbol}
     p_cov_names::Vector{Symbol}
 end
@@ -31,9 +31,13 @@ end
 function _validate_count_matrix(Y::AbstractMatrix)
     S, J = size(Y)
     (S >= 1 && J >= 1) ||
-        throw(MonitoringDomainError(:counts, size(Y),
-                                    "count matrix must have at least 1 site and 1 visit"))
-    out = Matrix{Union{Missing,Int}}(undef, S, J)
+        throw(
+        MonitoringDomainError(
+            :counts, size(Y),
+            "count matrix must have at least 1 site and 1 visit"
+        )
+    )
+    out = Matrix{Union{Missing, Int}}(undef, S, J)
     for j in 1:J, i in 1:S
         v = Y[i, j]
         if v === missing
@@ -41,23 +45,31 @@ function _validate_count_matrix(Y::AbstractMatrix)
         elseif v isa Integer && v >= 0
             out[i, j] = Int(v)
         else
-            throw(MonitoringDomainError(:counts, v,
-                                        "counts must be nonnegative integers or missing"))
+            throw(
+                MonitoringDomainError(
+                    :counts, v,
+                    "counts must be nonnegative integers or missing"
+                )
+            )
         end
     end
     return out
 end
 
-function NMixtureData(counts::AbstractMatrix;
-                      lambda_covariates=nothing,
-                      p_covariates=nothing,
-                      lambda_cov_names=nothing,
-                      p_cov_names=nothing,
-                      intercept::Bool=true)
+function NMixtureData(
+        counts::AbstractMatrix;
+        lambda_covariates = nothing,
+        p_covariates = nothing,
+        lambda_cov_names = nothing,
+        p_cov_names = nothing,
+        intercept::Bool = true
+    )
     Y = _validate_count_matrix(counts)
     S, J = size(Y)
-    Xλ, nλ = _prep_site_covariates(S, lambda_covariates, lambda_cov_names, intercept,
-                                   :lambda)
+    Xλ, nλ = _prep_site_covariates(
+        S, lambda_covariates, lambda_cov_names, intercept,
+        :lambda
+    )
     Xp, np = _prep_obs_covariates(S, J, p_covariates, p_cov_names, intercept, :p)
     return NMixtureData(Y, Xλ, Xp, nλ, np)
 end
@@ -89,10 +101,10 @@ struct NMixtureModel <: AbstractMonitoringFit
     mean_lambda_se::Float64
     mean_p::Float64
     mean_p_se::Float64
-    dispersion::Union{Nothing,Float64}
-    dispersion_se::Union{Nothing,Float64}
-    zero_inflation::Union{Nothing,Float64}
-    zero_inflation_se::Union{Nothing,Float64}
+    dispersion::Union{Nothing, Float64}
+    dispersion_se::Union{Nothing, Float64}
+    zero_inflation::Union{Nothing, Float64}
+    zero_inflation_se::Union{Nothing, Float64}
     eb_abundance::Vector{Float64}
     eb_sd::Vector{Float64}
     total_abundance::Float64
@@ -107,13 +119,13 @@ struct NMixtureModel <: AbstractMonitoringFit
     rank_deficiency::Int
 end
 
-@inline function _nmix_prior_logpmf(N::Int, λ::T, mixture::Symbol, extra::T) where {T<:Real}
+@inline function _nmix_prior_logpmf(N::Int, λ::T, mixture::Symbol, extra::T) where {T <: Real}
     if mixture === :poisson
         return -λ + _xlogy(N, λ) - loggamma(N + one(T))
     elseif mixture === :negbin
         α = extra
         return loggamma(N + α) - loggamma(α) - loggamma(N + one(T)) +
-               α * log(α / (α + λ)) + _xlogy(N, λ / (α + λ))
+            α * log(α / (α + λ)) + _xlogy(N, λ / (α + λ))
     else # :zip
         ω = extra
         lp_pois = -λ + _xlogy(N, λ) - loggamma(N + one(T))
@@ -121,8 +133,10 @@ end
     end
 end
 
-function _nmix_loglik(data::NMixtureData, θ::AbstractVector{U}, mixture::Symbol,
-                      K::Int) where {U<:Real}
+function _nmix_loglik(
+        data::NMixtureData, θ::AbstractVector{U}, mixture::Symbol,
+        K::Int
+    ) where {U <: Real}
     Y = data.counts
     Xλ = data.lambda_covariates
     Xp = data.p_covariates
@@ -174,7 +188,7 @@ function _nmix_loglik(data::NMixtureData, θ::AbstractVector{U}, mixture::Symbol
                 v = Y[i, j]
                 v === missing && continue
                 lp += loggamma(N + 1.0) - loggamma(v + 1.0) - loggamma(N - v + 1.0) +
-                      v * logp_i[j] + (N - v) * log1mp_i[j]
+                    v * logp_i[j] + (N - v) * log1mp_i[j]
             end
             terms[idx] = lp
         end
@@ -243,12 +257,14 @@ gradients and observed Fisher information.
   `max(max_count + 50, 5 * max_count + 20, 100)`. Logs a warning if the fitted prior tail
   mass `max_i Pr(N_i > K | θ̂)` exceeds `1e-4`.
 """
-function fit_nmixture(data::NMixtureData;
-                      mixture::Symbol=:poisson,
-                      K::Union{Nothing,Integer}=nothing,
-                      init::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                      maxiter::Integer=1000,
-                      g_tol::Real=1e-8)
+function fit_nmixture(
+        data::NMixtureData;
+        mixture::Symbol = :poisson,
+        K::Union{Nothing, Integer} = nothing,
+        init::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8
+    )
     mixture in (:poisson, :negbin, :zip) ||
         throw(ArgumentError("mixture must be :poisson, :negbin, or :zip, got :$mixture"))
     Y = data.counts
@@ -263,8 +279,12 @@ function fit_nmixture(data::NMixtureData;
     max_y = maximum(obs_vals)
     K_val = K === nothing ? max(max_y + 50, 5 * max_y + 20, 100) : Int(K)
     K_val >= max_y ||
-        throw(MonitoringDomainError(:K, K_val,
-                                    "truncation bound K ($K_val) must be >= maximum observed count ($max_y)"))
+        throw(
+        MonitoringDomainError(
+            :K, K_val,
+            "truncation bound K ($K_val) must be >= maximum observed count ($max_y)"
+        )
+    )
     mean_c = max(mean(obs_vals), 0.2)
     x0 = if init === nothing
         v = zeros(Float64, d)
@@ -284,8 +304,10 @@ function fit_nmixture(data::NMixtureData;
     alt = copy(x0)
     alt[1] = log(mean_c / 0.3)
     alt[nλ + 1] = logit(0.3)
-    fit = _optimize_mle(_NMixNLL(data, mixture, K_val), x0; model=:NMixtureModel,
-                        restarts=[alt], maxiter, g_tol)
+    fit = _optimize_mle(
+        _NMixNLL(data, mixture, K_val), x0; model = :NMixtureModel,
+        restarts = [alt], maxiter, g_tol
+    )
     θ = fit.coef
     V = fit.vcov
     λ_fn = _NMixLambdaVec(data.lambda_covariates, nλ)
@@ -298,15 +320,20 @@ function fit_nmixture(data::NMixtureData;
     mean_λ_se = _delta_se(_NMixMeanLambda(data.lambda_covariates, nλ), θ, V)
     mean_p = mean(p_hat)
     mean_p_se = _delta_se(_OccMeanP(data.p_covariates, nλ, np), θ, V)
-    disp = mixture === :negbin ? exp(θ[d]) : nothing
+    disp = mixture === :negbin ? Float64(exp(θ[d])) : nothing
     disp_se = mixture === :negbin ? _delta_se(_NMixExtra(d, :negbin), θ, V) : nothing
-    zip_w = mixture === :zip ? logistic(θ[d]) : nothing
+    zip_w = mixture === :zip ? Float64(logistic(θ[d])) : nothing
     zip_se = mixture === :zip ? _delta_se(_NMixExtra(d, :zip), θ, V) : nothing
-    extra_val = mixture === :negbin ? Float64(disp) :
-                (mixture === :zip ? Float64(zip_w) : 0.0)
+    extra_val = if disp !== nothing
+        disp
+    elseif zip_w !== nothing
+        zip_w
+    else
+        0.0
+    end
     tail_mass = _nmix_tail_mass(λ_hat, mixture, extra_val, K_val)
-    if tail_mass > 1e-4
-        @warn "N-mixture truncation tail mass exceeds 1e-4; consider increasing K" K=K_val tail_mass
+    if tail_mass > 1.0e-4
+        @warn "N-mixture truncation tail mass exceeds 1e-4; consider increasing K" K = K_val tail_mass
     end
     # Empirical Bayes posterior site abundances E[N_i | y_i] and SD
     eb_N = Vector{Float64}(undef, S)
@@ -328,7 +355,7 @@ function fit_nmixture(data::NMixtureData;
                 v === missing && continue
                 pij = p_hat[i, j]
                 lp += loggamma(N + 1.0) - loggamma(v + 1.0) - loggamma(N - v + 1.0) +
-                      _xlogy(v, pij) + _xlogy(N - v, 1.0 - pij)
+                    _xlogy(v, pij) + _xlogy(N - v, 1.0 - pij)
             end
             lps[idx] = lp
         end
@@ -348,27 +375,33 @@ function fit_nmixture(data::NMixtureData;
     mixture === :negbin && push!(pnames, :log_dispersion)
     mixture === :zip && push!(pnames, :logit_zero_inflation)
     k_est = max(1, d - fit.rank_deficiency)
-    return NMixtureModel(data, mixture, K_val, tail_mass, θ, V, fit.se, pnames,
-                         λ_hat, λ_se, p_hat, p_se, mean_λ, mean_λ_se, mean_p, mean_p_se,
-                         disp, disp_se, zip_w, zip_se, eb_N, eb_sd, sum(eb_N),
-                         fit.loglik, k_est, S, _aic(fit.loglik, k_est),
-                         _aicc(fit.loglik, k_est, S), fit.converged, fit.iterations,
-                         fit.gradient_norm, fit.rank_deficiency)
+    return NMixtureModel(
+        data, mixture, K_val, tail_mass, θ, V, fit.se, pnames,
+        λ_hat, λ_se, p_hat, p_se, mean_λ, mean_λ_se, mean_p, mean_p_se,
+        disp, disp_se, zip_w, zip_se, eb_N, eb_sd, sum(eb_N),
+        fit.loglik, k_est, S, _aic(fit.loglik, k_est),
+        _aicc(fit.loglik, k_est, S), fit.converged, fit.iterations,
+        fit.gradient_norm, fit.rank_deficiency
+    )
 end
 
-function fit_nmixture(counts::AbstractMatrix;
-                      lambda_covariates=nothing,
-                      p_covariates=nothing,
-                      lambda_cov_names=nothing,
-                      p_cov_names=nothing,
-                      intercept::Bool=true,
-                      mixture::Symbol=:poisson,
-                      K::Union{Nothing,Integer}=nothing,
-                      init=nothing,
-                      maxiter::Integer=1000,
-                      g_tol::Real=1e-8)
-    data = NMixtureData(counts; lambda_covariates, p_covariates, lambda_cov_names,
-                        p_cov_names, intercept)
+function fit_nmixture(
+        counts::AbstractMatrix;
+        lambda_covariates = nothing,
+        p_covariates = nothing,
+        lambda_cov_names = nothing,
+        p_cov_names = nothing,
+        intercept::Bool = true,
+        mixture::Symbol = :poisson,
+        K::Union{Nothing, Integer} = nothing,
+        init = nothing,
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8
+    )
+    data = NMixtureData(
+        counts; lambda_covariates, p_covariates, lambda_cov_names,
+        p_cov_names, intercept
+    )
     return fit_nmixture(data; mixture, K, init, maxiter, g_tol)
 end
 
@@ -380,16 +413,18 @@ end
 Simulate N-mixture repeated-count data over `S` sites and `J` visits. Returns
 `(; data::NMixtureData, N, counts)`.
 """
-function simulate_nmixture(rng::AbstractRNG, S::Integer, J::Integer, λ, p;
-                           mixture::Symbol=:poisson,
-                           dispersion::Real=2.0,
-                           zero_inflation::Real=0.0)
+function simulate_nmixture(
+        rng::AbstractRNG, S::Integer, J::Integer, λ, p;
+        mixture::Symbol = :poisson,
+        dispersion::Real = 2.0,
+        zero_inflation::Real = 0.0
+    )
     (S >= 1 && J >= 1) ||
         throw(MonitoringDomainError(:dimensions, (S, J), "need S >= 1 and J >= 1"))
     mixture in (:poisson, :negbin, :zip) ||
         throw(ArgumentError("mixture must be :poisson, :negbin, or :zip"))
     N = Vector{Int}(undef, S)
-    Y = Matrix{Union{Missing,Int}}(undef, S, J)
+    Y = Matrix{Union{Missing, Int}}(undef, S, J)
     for i in 1:S
         λi = Float64(λ isa Real ? λ : λ[i])
         λi > 0 || throw(MonitoringDomainError(:lambda, λi, "λ must be positive"))
@@ -397,15 +432,27 @@ function simulate_nmixture(rng::AbstractRNG, S::Integer, J::Integer, λ, p;
             rand(rng, Poisson(λi))
         elseif mixture === :negbin
             dispersion > 0 ||
-                throw(MonitoringDomainError(:dispersion, dispersion,
-                                            "dispersion must be positive"))
-            rand(rng,
-                 NegativeBinomial(Float64(dispersion),
-                                  Float64(dispersion) / (Float64(dispersion) + λi)))
+                throw(
+                MonitoringDomainError(
+                    :dispersion, dispersion,
+                    "dispersion must be positive"
+                )
+            )
+            rand(
+                rng,
+                NegativeBinomial(
+                    Float64(dispersion),
+                    Float64(dispersion) / (Float64(dispersion) + λi)
+                )
+            )
         else
             (0 <= zero_inflation < 1) ||
-                throw(MonitoringDomainError(:zero_inflation, zero_inflation,
-                                            "zero_inflation must lie in [0, 1)"))
+                throw(
+                MonitoringDomainError(
+                    :zero_inflation, zero_inflation,
+                    "zero_inflation must lie in [0, 1)"
+                )
+            )
             rand(rng) < zero_inflation ? 0 : rand(rng, Poisson(λi))
         end
         N[i] = Ni
@@ -416,10 +463,10 @@ function simulate_nmixture(rng::AbstractRNG, S::Integer, J::Integer, λ, p;
             Y[i, j] = Ni == 0 ? 0 : rand(rng, Binomial(Ni, pij))
         end
     end
-    return (; data=NMixtureData(Y), N, counts=Y)
+    return (; data = NMixtureData(Y), N, counts = Y)
 end
 
-function simulate_nmixture(S::Integer, J::Integer, λ, p; seed::Integer=1, kwargs...)
+function simulate_nmixture(S::Integer, J::Integer, λ, p; seed::Integer = 1, kwargs...)
     return simulate_nmixture(Xoshiro(seed), S, J, λ, p; kwargs...)
 end
 
@@ -458,20 +505,26 @@ struct DistanceData
     area::Float64
 end
 
-function DistanceData(distances::AbstractVector{<:Real};
-                      survey_type::Symbol=:line,
-                      truncation::Union{Nothing,Real}=nothing,
-                      effort=1.0,
-                      transect_ids::Union{Nothing,AbstractVector{<:Integer}}=nothing,
-                      area::Real=1.0)
+function DistanceData(
+        distances::AbstractVector{<:Real};
+        survey_type::Symbol = :line,
+        truncation::Union{Nothing, Real} = nothing,
+        effort = 1.0,
+        transect_ids::Union{Nothing, AbstractVector{<:Integer}} = nothing,
+        area::Real = 1.0
+    )
     survey_type in (:line, :point) ||
         throw(ArgumentError("survey_type must be :line or :point, got :$survey_type"))
     isempty(distances) &&
         throw(MonitoringDomainError(:distances, distances, "need at least one distance"))
     d_raw = Float64.(distances)
     all(x -> isfinite(x) && x >= 0.0, d_raw) ||
-        throw(MonitoringDomainError(:distances, d_raw,
-                                    "distances must be finite and nonnegative"))
+        throw(
+        MonitoringDomainError(
+            :distances, d_raw,
+            "distances must be finite and nonnegative"
+        )
+    )
     w = truncation === nothing ? maximum(d_raw) : Float64(truncation)
     (isfinite(w) && w > 0.0) ||
         throw(MonitoringDomainError(:truncation, w, "truncation w must be positive"))
@@ -489,28 +542,40 @@ function DistanceData(distances::AbstractVector{<:Real};
         collect(Int, transect_ids)
     end
     all(t -> 1 <= t <= n_tr, tids_raw) ||
-        throw(MonitoringDomainError(:transect_ids, tids_raw,
-                                    "transect_ids must lie in 1:$n_tr"))
+        throw(
+        MonitoringDomainError(
+            :transect_ids, tids_raw,
+            "transect_ids must lie in 1:$n_tr"
+        )
+    )
     keep = d_raw .<= w
     d_kept = d_raw[keep]
     tids = tids_raw[keep]
     isempty(d_kept) &&
-        throw(MonitoringDomainError(:truncation, w,
-                                    "no observations remain within truncation distance $w"))
+        throw(
+        MonitoringDomainError(
+            :truncation, w,
+            "no observations remain within truncation distance $w"
+        )
+    )
     tr_counts = zeros(Int, n_tr)
     for t in tids
         tr_counts[t] += 1
     end
-    return DistanceData(survey_type, false, d_kept, tids, Float64[], Int[], tr_counts, eff,
-                        w, Float64(area))
+    return DistanceData(
+        survey_type, false, d_kept, tids, Float64[], Int[], tr_counts, eff,
+        w, Float64(area)
+    )
 end
 
-function DistanceData(cutpoints::AbstractVector{<:Real},
-                      bin_counts::AbstractVector{<:Integer};
-                      survey_type::Symbol=:line,
-                      effort=1.0,
-                      transect_counts::Union{Nothing,AbstractVector{<:Integer}}=nothing,
-                      area::Real=1.0)
+function DistanceData(
+        cutpoints::AbstractVector{<:Real},
+        bin_counts::AbstractVector{<:Integer};
+        survey_type::Symbol = :line,
+        effort = 1.0,
+        transect_counts::Union{Nothing, AbstractVector{<:Integer}} = nothing,
+        area::Real = 1.0
+    )
     survey_type in (:line, :point) ||
         throw(ArgumentError("survey_type must be :line or :point, got :$survey_type"))
     cuts = collect(Float64, cutpoints)
@@ -518,11 +583,19 @@ function DistanceData(cutpoints::AbstractVector{<:Real},
     (length(cuts) == length(counts) + 1 && length(counts) >= 2) ||
         throw(DimensionMismatch("cutpoints must have length(bin_counts) + 1 (>= 3)"))
     (cuts[1] == 0.0 && all(diff(cuts) .> 0.0)) ||
-        throw(MonitoringDomainError(:cutpoints, cuts,
-                                    "cutpoints must start at 0 and be strictly increasing"))
+        throw(
+        MonitoringDomainError(
+            :cutpoints, cuts,
+            "cutpoints must start at 0 and be strictly increasing"
+        )
+    )
     (all(>=(0), counts) && sum(counts) > 0) ||
-        throw(MonitoringDomainError(:bin_counts, counts,
-                                    "bin_counts must be nonnegative with positive total"))
+        throw(
+        MonitoringDomainError(
+            :bin_counts, counts,
+            "bin_counts must be nonnegative with positive total"
+        )
+    )
     eff = effort isa Real ? Float64[Float64(effort)] : collect(Float64, effort)
     (all(x -> isfinite(x) && x > 0.0, eff) && !isempty(eff)) ||
         throw(MonitoringDomainError(:effort, effort, "effort entries must be positive"))
@@ -530,18 +603,20 @@ function DistanceData(cutpoints::AbstractVector{<:Real},
         throw(MonitoringDomainError(:area, area, "area must be positive"))
     tr_counts = if transect_counts === nothing
         length(eff) == 1 ? Int[sum(counts)] :
-        fill(round(Int, sum(counts) / length(eff)), length(eff))
+            fill(round(Int, sum(counts) / length(eff)), length(eff))
     else
         length(transect_counts) == length(eff) ||
             throw(DimensionMismatch("transect_counts must match length(effort)"))
         collect(Int, transect_counts)
     end
-    return DistanceData(survey_type, true, Float64[], Int[], cuts, counts, tr_counts, eff,
-                        cuts[end], Float64(area))
+    return DistanceData(
+        survey_type, true, Float64[], Int[], cuts, counts, tr_counts, eff,
+        cuts[end], Float64(area)
+    )
 end
 
 # Detection key functions g(x; θ, key, w) with g(0) = 1.
-function _dist_g(x::Real, θ::AbstractVector{T}, key::Symbol, w::Float64) where {T<:Real}
+function _dist_g(x::Real, θ::AbstractVector{T}, key::Symbol, w::Float64) where {T <: Real}
     R = promote_type(typeof(x), T, Float64)
     if key === :half_normal
         σ = exp(θ[1])
@@ -565,9 +640,11 @@ const _GL_NODES_64, _GL_WEIGHTS_64 = _gauss_legendre(64)
 const _GL_NODES_24, _GL_WEIGHTS_24 = _gauss_legendre(24)
 
 # Gauss-Legendre integral of g(x) (line) or 2*r*g(r) (point) over [a, b].
-function _dist_integral(a::Float64, b::Float64, θ::AbstractVector{T}, key::Symbol,
-                        survey_type::Symbol, w::Float64, nodes::Vector{Float64},
-                        weights::Vector{Float64}) where {T<:Real}
+function _dist_integral(
+        a::Float64, b::Float64, θ::AbstractVector{T}, key::Symbol,
+        survey_type::Symbol, w::Float64, nodes::Vector{Float64},
+        weights::Vector{Float64}
+    ) where {T <: Real}
     R = promote_type(T, Float64)
     half = 0.5 * (b - a)
     mid = 0.5 * (b + a)
@@ -591,7 +668,7 @@ function _dist_pa(θ::AbstractVector, key::Symbol, survey_type::Symbol, w::Float
     return survey_type === :line ? I_tot / w : I_tot / (w * w)
 end
 
-function _dist_loglik(data::DistanceData, θ::AbstractVector{T}, key::Symbol) where {T<:Real}
+function _dist_loglik(data::DistanceData, θ::AbstractVector{T}, key::Symbol) where {T <: Real}
     R = promote_type(T, Float64)
     w = data.truncation
     st = data.survey_type
@@ -602,11 +679,11 @@ function _dist_loglik(data::DistanceData, θ::AbstractVector{T}, key::Symbol) wh
         for x in data.distances
             gx = _dist_g(x, θ, key, w)
             if st === :line
-                ll += log(max(gx, R(1e-300))) - log(I_tot)
+                ll += log(max(gx, R(1.0e-300))) - log(I_tot)
             else
                 # pdf(r) = 2 r g(r) / I_tot (note 2 r cancels across models, keep exact pdf)
-                rx = max(x, 1e-12)
-                ll += log(2.0 * rx) + log(max(gx, R(1e-300))) - log(I_tot)
+                rx = max(x, 1.0e-12)
+                ll += log(2.0 * rx) + log(max(gx, R(1.0e-300))) - log(I_tot)
             end
         end
     else
@@ -615,10 +692,12 @@ function _dist_loglik(data::DistanceData, θ::AbstractVector{T}, key::Symbol) wh
         for m in eachindex(counts)
             cm = counts[m]
             cm == 0 && continue
-            Im = _dist_integral(cuts[m], cuts[m + 1], θ, key, st, w, _GL_NODES_24,
-                                _GL_WEIGHTS_24)
+            Im = _dist_integral(
+                cuts[m], cuts[m + 1], θ, key, st, w, _GL_NODES_24,
+                _GL_WEIGHTS_24
+            )
             πm = Im / I_tot
-            ll += cm * log(max(πm, R(1e-300)))
+            ll += cm * log(max(πm, R(1.0e-300)))
         end
     end
     return ll
@@ -685,14 +764,14 @@ struct DistanceModel <: AbstractMonitoringFit
     key_params::NamedTuple
     p_a::Float64
     p_a_se::Float64
-    esw::Union{Nothing,Float64}
-    esw_se::Union{Nothing,Float64}
-    edr::Union{Nothing,Float64}
-    edr_se::Union{Nothing,Float64}
+    esw::Union{Nothing, Float64}
+    esw_se::Union{Nothing, Float64}
+    edr::Union{Nothing, Float64}
+    edr_se::Union{Nothing, Float64}
     f0::Float64
     density::Float64
     density_se::Float64
-    density_ci::Tuple{Float64,Float64}
+    density_ci::Tuple{Float64, Float64}
     abundance::Float64
     abundance_se::Float64
     encounter_rate::Float64
@@ -716,8 +795,12 @@ Evaluate the fitted detection function `ĝ(x)` at distance `x ∈ [0, w]`.
 """
 function detection_probability(fit::DistanceModel, x::Real)
     (0 <= x <= fit.data.truncation) ||
-        throw(MonitoringDomainError(:x, x,
-                                    "distance x must lie in [0, $(fit.data.truncation)]"))
+        throw(
+        MonitoringDomainError(
+            :x, x,
+            "distance x must lie in [0, $(fit.data.truncation)]"
+        )
+    )
     return Float64(_dist_g(Float64(x), fit.coef, fit.key, fit.data.truncation))
 end
 
@@ -729,10 +812,12 @@ Fit a line- or point-transect distance-sampling detection function (`key ∈ (:h
 exact gradients/Hessians, and compute the Horvitz–Thompson density and abundance estimators
 with combined encounter-rate and detection-function variance (Buckland et al. 2001).
 """
-function fit_distance(data::DistanceData;
-                      key::Symbol=:half_normal,
-                      maxiter::Integer=1000,
-                      g_tol::Real=1e-8)
+function fit_distance(
+        data::DistanceData;
+        key::Symbol = :half_normal,
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8
+    )
     key in (:half_normal, :hazard_rate, :uniform_cosine) ||
         throw(ArgumentError("key must be :half_normal, :hazard_rate, or :uniform_cosine, got :$key"))
     w = data.truncation
@@ -740,14 +825,18 @@ function fit_distance(data::DistanceData;
     starts = if key === :half_normal
         [[log(0.5 * w)], [log(0.25 * w)], [log(0.9 * w)]]
     elseif key === :hazard_rate
-        [[log(0.5 * w), log(1.5)], [log(0.35 * w), log(0.5)],
-         [log(0.75 * w), log(2.0)], [log(0.95 * w), log(1.5)],
-         [log(1.15 * w), log(2.5)]]
+        [
+            [log(0.5 * w), log(1.5)], [log(0.35 * w), log(0.5)],
+            [log(0.75 * w), log(2.0)], [log(0.95 * w), log(1.5)],
+            [log(1.15 * w), log(2.5)],
+        ]
     else
         [[0.0], [logit(0.8)], [logit(0.2)]]
     end
-    fit = _optimize_mle(_DistNLL(data, key), starts[1]; model=:DistanceModel,
-                        restarts=starts[2:end], maxiter, g_tol)
+    fit = _optimize_mle(
+        _DistNLL(data, key), starts[1]; model = :DistanceModel,
+        restarts = starts[2:end], maxiter, g_tol
+    )
     θ = fit.coef
     V = fit.vcov
     pa_fn = _DistPaFn(key, st, w)
@@ -770,13 +859,15 @@ function fit_distance(data::DistanceData;
     k_tr = length(data.effort)
     cv_er_sq = if k_tr >= 2 && sum(data.transect_counts) == n_det
         var_er = (k_tr / (L_tot^2 * (k_tr - 1))) *
-                 sum(data.effort[i]^2 * (data.transect_counts[i] / data.effort[i] - er)^2
-                     for i in 1:k_tr)
-        var_er / max(er^2, 1e-30)
+            sum(
+            data.effort[i]^2 * (data.transect_counts[i] / data.effort[i] - er)^2
+                for i in 1:k_tr
+        )
+        var_er / max(er^2, 1.0e-30)
     else
         1.0 / max(n_det, 1)
     end
-    cv_det_sq = isfinite(p_a_se) ? (p_a_se / max(p_a, 1e-30))^2 : NaN
+    cv_det_sq = isfinite(p_a_se) ? (p_a_se / max(p_a, 1.0e-30))^2 : NaN
     cv_D = sqrt(cv_er_sq + cv_det_sq)
     D_se = D_hat * cv_D
     # Log-normal 95% confidence interval (Buckland et al. 2001, Eq. 3.72)
@@ -786,11 +877,11 @@ function fit_distance(data::DistanceData;
     N_hat = data.area * D_hat
     N_se = data.area * D_se
     kp = if key === :half_normal
-        (; sigma=exp(θ[1]))
+        (; sigma = exp(θ[1]))
     elseif key === :hazard_rate
-        (; sigma=exp(θ[1]), shape=1.0 + exp(θ[2]))
+        (; sigma = exp(θ[1]), shape = 1.0 + exp(θ[2]))
     else
-        (; a1=logistic(θ[1]))
+        (; a1 = logistic(θ[1]))
     end
     pnames = if key === :half_normal
         [:log_sigma]
@@ -801,12 +892,14 @@ function fit_distance(data::DistanceData;
     end
     d = length(θ)
     k_est = max(1, d - fit.rank_deficiency)
-    return DistanceModel(data, key, θ, V, fit.se, pnames, kp, p_a, p_a_se, esw, esw_se,
-                         edr, edr_se, f0, D_hat, D_se, D_ci, N_hat, N_se, er,
-                         sqrt(cv_er_sq), sqrt(cv_det_sq), fit.loglik, k_est, n_det,
-                         _aic(fit.loglik, k_est), _aicc(fit.loglik, k_est, n_det),
-                         fit.converged, fit.iterations, fit.gradient_norm,
-                         fit.rank_deficiency)
+    return DistanceModel(
+        data, key, θ, V, fit.se, pnames, kp, p_a, p_a_se, esw, esw_se,
+        edr, edr_se, f0, D_hat, D_se, D_ci, N_hat, N_se, er,
+        sqrt(cv_er_sq), sqrt(cv_det_sq), fit.loglik, k_est, n_det,
+        _aic(fit.loglik, k_est), _aicc(fit.loglik, k_est, n_det),
+        fit.converged, fit.iterations, fit.gradient_norm,
+        fit.rank_deficiency
+    )
 end
 
 """
@@ -818,13 +911,15 @@ Simulate line- or point-transect distance-sampling observations by exact rejecti
 from the specified detection function at true density `D`. Returns
 `(; data::DistanceData, true_D, true_pa, true_esw_or_edr, n_detected)`.
 """
-function simulate_distance(rng::AbstractRNG, D::Real, effort, truncation::Real;
-                           survey_type::Symbol=:line,
-                           key::Symbol=:half_normal,
-                           sigma::Union{Nothing,Real}=nothing,
-                           shape::Real=2.5,
-                           a1::Real=0.8,
-                           area::Real=1.0)
+function simulate_distance(
+        rng::AbstractRNG, D::Real, effort, truncation::Real;
+        survey_type::Symbol = :line,
+        key::Symbol = :half_normal,
+        sigma::Union{Nothing, Real} = nothing,
+        shape::Real = 2.5,
+        a1::Real = 0.8,
+        area::Real = 1.0
+    )
     (D > 0 && truncation > 0) ||
         throw(MonitoringDomainError(:D, D, "D and truncation must be positive"))
     survey_type in (:line, :point) ||
@@ -859,13 +954,17 @@ function simulate_distance(rng::AbstractRNG, D::Real, effort, truncation::Real;
     end
     true_pa = Float64(_dist_pa(θ, key, survey_type, w))
     true_eff = survey_type === :line ? w * true_pa : w * sqrt(true_pa)
-    data = DistanceData(dists; survey_type, truncation=w, effort=eff, transect_ids=tids,
-                        area)
-    return (; data, true_D=Float64(D), true_pa, true_esw_or_edr=true_eff,
-            n_detected=length(dists))
+    data = DistanceData(
+        dists; survey_type, truncation = w, effort = eff, transect_ids = tids,
+        area
+    )
+    return (;
+        data, true_D = Float64(D), true_pa, true_esw_or_edr = true_eff,
+        n_detected = length(dists),
+    )
 end
 
-function simulate_distance(D::Real, effort, truncation::Real; seed::Integer=1, kwargs...)
+function simulate_distance(D::Real, effort, truncation::Real; seed::Integer = 1, kwargs...)
     return simulate_distance(Xoshiro(seed), D, effort, truncation; kwargs...)
 end
 
@@ -902,8 +1001,10 @@ struct RemovalModel <: AbstractMonitoringFit
     rank_deficiency::Int
 end
 
-function _removal_loglik(counts::Vector{Int}, T_rem::Int,
-                         θ::AbstractVector{U}) where {U<:Real}
+function _removal_loglik(
+        counts::Vector{Int}, T_rem::Int,
+        θ::AbstractVector{U}
+    ) where {U <: Real}
     R = promote_type(U, Float64)
     K = length(counts)
     N = R(T_rem) + exp(θ[1])
@@ -938,9 +1039,11 @@ to a sequence of `K ≥ 2` pass counts `[y_1, ..., y_K]`. Returns [`RemovalModel
 with maximum-likelihood abundance `N`, per-pass capture probability `p`, and exact
 `ForwardDiff` delta-method standard errors.
 """
-function fit_removal(counts::AbstractVector{<:Integer};
-                     maxiter::Integer=1000,
-                     g_tol::Real=1e-8)
+function fit_removal(
+        counts::AbstractVector{<:Integer};
+        maxiter::Integer = 1000,
+        g_tol::Real = 1.0e-8
+    )
     y = collect(Int, counts)
     length(y) >= 2 ||
         throw(MonitoringDomainError(:counts, y, "removal sampling needs at least 2 passes"))
@@ -951,19 +1054,23 @@ function fit_removal(counts::AbstractVector{<:Integer};
         throw(MonitoringDomainError(:counts, y, "total removed count must be positive"))
     x0 = [log(max(0.25 * T_rem, 1.0)), logit(0.5)]
     alt = [log(max(0.5 * T_rem, 2.0)), logit(0.3)]
-    fit = _optimize_mle(_RemovalNLL(y, T_rem), x0; model=:RemovalModel, restarts=[alt],
-                        maxiter, g_tol)
+    fit = _optimize_mle(
+        _RemovalNLL(y, T_rem), x0; model = :RemovalModel, restarts = [alt],
+        maxiter, g_tol
+    )
     θ = fit.coef
     V = fit.vcov
     tf = _RemovalNatTransform(T_rem)
     vals = tf(θ)
     ses = _delta_se_vec(tf, θ, V)
     k_est = max(1, 2 - fit.rank_deficiency)
-    return RemovalModel(y, θ, V, fit.se, [:log_N_unseen, :logit_p],
-                        vals[1], ses[1], vals[2], ses[2], T_rem, fit.loglik, k_est,
-                        length(y), _aic(fit.loglik, k_est),
-                        _aicc(fit.loglik, k_est, length(y)), fit.converged, fit.iterations,
-                        fit.gradient_norm, fit.rank_deficiency)
+    return RemovalModel(
+        y, θ, V, fit.se, [:log_N_unseen, :logit_p],
+        vals[1], ses[1], vals[2], ses[2], T_rem, fit.loglik, k_est,
+        length(y), _aic(fit.loglik, k_est),
+        _aicc(fit.loglik, k_est, length(y)), fit.converged, fit.iterations,
+        fit.gradient_norm, fit.rank_deficiency
+    )
 end
 
 """
@@ -984,9 +1091,9 @@ function simulate_removal(rng::AbstractRNG, N::Integer, p::Real, K::Integer)
         counts[j] = c
         rem -= c
     end
-    return (; counts, total_removed=Int(N) - rem, remaining=rem)
+    return (; counts, total_removed = Int(N) - rem, remaining = rem)
 end
 
-function simulate_removal(N::Integer, p::Real, K::Integer; seed::Integer=1)
+function simulate_removal(N::Integer, p::Real, K::Integer; seed::Integer = 1)
     return simulate_removal(Xoshiro(seed), N, p, K)
 end

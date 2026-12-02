@@ -34,10 +34,10 @@ Provides:
 module EcologicalMonitoring
 
 using Distributions: Binomial, Chisq, NegativeBinomial, NoncentralT, Normal, Poisson, TDist,
-                     ccdf, cdf, quantile
+    ccdf, cdf, quantile
 using EcologicalInterfaces: EcologicalInterfaces, NoIntervention, apply_action,
-                            draw_weights, no_intervention, outcome, parameter_draws,
-                            simulate, with_parameters
+    draw_weights, no_intervention, outcome, parameter_draws,
+    simulate, with_parameters
 using ForwardDiff: ForwardDiff
 using LinearAlgebra: Diagonal, I, Symmetric, SymTridiagonal, dot, eigen, mul!, norm
 using LogExpFunctions: log1mexp, log1pexp, logaddexp, logistic, logit, logsumexp
@@ -51,20 +51,20 @@ using Tables: Tables
 
 # Errors
 export EcologicalMonitoringError, MonitoringDomainError, ConvergenceError, DesignError,
-       MissingMonitoringExtensionError
+    MissingMonitoringExtensionError
 
 # Base fitted-model abstraction & model selection
 export AbstractMonitoringFit, ModelComparisonTable, compare_models
 
 # Occupancy
 export OccupancyData, OccupancyModel, occupancy_loglikelihood, fit_occupancy,
-       conditional_occupancy, simulate_occupancy
+    conditional_occupancy, simulate_occupancy
 export FalsePositiveOccupancyData, FalsePositiveOccupancyModel,
-       fit_false_positive_occupancy, simulate_false_positive_occupancy
+    fit_false_positive_occupancy, simulate_false_positive_occupancy
 export DynamicOccupancyData, DynamicOccupancyModel, fit_dynamic_occupancy,
-       simulate_dynamic_occupancy
+    simulate_dynamic_occupancy
 export MultiscaleOccupancyData, MultiscaleOccupancyModel, fit_multiscale_occupancy,
-       simulate_multiscale_occupancy
+    simulate_multiscale_occupancy
 
 # Abundance
 export NMixtureData, NMixtureModel, fit_nmixture, simulate_nmixture
@@ -74,29 +74,29 @@ export RemovalModel, fit_removal, simulate_removal
 # Capture–mark–recapture & SCR
 export ClosedCMRModel, fit_closed_cmr
 export MArray, CaptureHistoryData, m_array, cjs_loglikelihood, CJSModel, fit_cjs,
-       simulate_cjs
+    simulate_cjs
 export PradelModel, fit_pradel
 export POPANModel, fit_popan
 export SCRData, SCRModel, make_scr_mask, fit_scr, simulate_scr
 
 # Integrated Population Models
 export IntegratedPopulationData, IntegratedPopulationModel, fit_ipm, compare_ipm_separate,
-       simulate_ipm
+    simulate_ipm
 
 # Survey design, power analysis, SPRT, and Observation Channel Algebra
 export optimal_occupancy_design, OptimalEDNADesign, optimal_edna_design
 export baci_power, trend_power
 export sprt_thresholds, sprt_test
 export ObservationChannel, identity_channel, compose_channels, parallel_channels,
-       joint_observation_channel, marginal_observations, posterior_belief,
-       shannon_mutual_information
+    joint_observation_channel, marginal_observations, posterior_belief,
+    shannon_mutual_information
 export occupancy_channel, edna_availability_channel, edna_pcr_channel,
-       multiscale_edna_channel, nmixture_channel, cmr_detection_channel
+    multiscale_edna_channel, nmixture_channel, cmr_detection_channel
 
 # Ecosystem adapter & weak-dependency extension hooks
 export MonitoringDesignProblem
 export to_finite_kernel, from_finite_kernel, to_experiment, monitoring_study_design,
-       compare_channels_mi_evsi
+    compare_channels_mi_evsi
 
 include("errors.jl")
 include("utils.jl")

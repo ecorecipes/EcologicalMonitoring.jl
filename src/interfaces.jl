@@ -4,19 +4,21 @@
 # 1. EcologicalInterfaces: parameter_draws & draw_weights
 # ==============================================================================
 
-function _draw_rng(seed::Integer, rng::Union{Nothing,AbstractRNG})
+function _draw_rng(seed::Integer, rng::Union{Nothing, AbstractRNG})
     return rng === nothing ? Xoshiro(seed) : rng
 end
 
-function EcologicalInterfaces.draw_weights(::AbstractMonitoringFit; n_draws::Integer=2000)
+function EcologicalInterfaces.draw_weights(::AbstractMonitoringFit; n_draws::Integer = 2000)
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     return fill(1.0 / Int(n_draws), Int(n_draws))
 end
 
-function EcologicalInterfaces.parameter_draws(fit::OccupancyModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::OccupancyModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     nψ = size(fit.data.site_covariates, 2)
@@ -31,13 +33,15 @@ function EcologicalInterfaces.parameter_draws(fit::OccupancyModel;
         ψ_draws[k] = mean(logistic.(Xψ * view(θk, 1:nψ)))
         p_draws[k] = p_fn(θk)
     end
-    return (; psi=ψ_draws, p=p_draws)
+    return (; psi = ψ_draws, p = p_draws)
 end
 
-function EcologicalInterfaces.parameter_draws(fit::FalsePositiveOccupancyModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::FalsePositiveOccupancyModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     ψ = logistic.(vec(Z[1, :]))
@@ -45,15 +49,17 @@ function EcologicalInterfaces.parameter_draws(fit::FalsePositiveOccupancyModel;
     p10 = p11 .* logistic.(vec(Z[3, :]))
     if fit.b !== nothing
         b = logistic.(vec(Z[4, :]))
-        return (; psi=ψ, p11, p10, b)
+        return (; psi = ψ, p11, p10, b)
     end
-    return (; psi=ψ, p11, p10)
+    return (; psi = ψ, p11, p10)
 end
 
-function EcologicalInterfaces.parameter_draws(fit::DynamicOccupancyModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::DynamicOccupancyModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     T = size(fit.data.detections, 2)
@@ -62,20 +68,24 @@ function EcologicalInterfaces.parameter_draws(fit::DynamicOccupancyModel;
     ε = Vector{Float64}(undef, n_draws)
     p = Vector{Float64}(undef, n_draws)
     for k in 1:n_draws
-        a, b, c, d = _dyn_unpack(view(Z, :, k), T, fit.time_varying_gamma,
-                                 fit.time_varying_epsilon, fit.time_varying_p)
+        a, b, c, d = _dyn_unpack(
+            view(Z, :, k), T, fit.time_varying_gamma,
+            fit.time_varying_epsilon, fit.time_varying_p
+        )
         ψ1[k] = a
         γ[k] = mean(b)
         ε[k] = mean(c)
         p[k] = mean(d)
     end
-    return (; psi1=ψ1, gamma=γ, epsilon=ε, p)
+    return (; psi1 = ψ1, gamma = γ, epsilon = ε, p)
 end
 
-function EcologicalInterfaces.parameter_draws(fit::MultiscaleOccupancyModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::MultiscaleOccupancyModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     ψ = logistic.(vec(Z[1, :]))
@@ -83,15 +93,17 @@ function EcologicalInterfaces.parameter_draws(fit::MultiscaleOccupancyModel;
     p = logistic.(vec(Z[3, :]))
     if fit.q !== nothing
         q = p .* logistic.(vec(Z[4, :]))
-        return (; psi=ψ, theta=θa, p, q)
+        return (; psi = ψ, theta = θa, p, q)
     end
-    return (; psi=ψ, theta=θa, p)
+    return (; psi = ψ, theta = θa, p)
 end
 
-function EcologicalInterfaces.parameter_draws(fit::NMixtureModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::NMixtureModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     nλ = size(fit.data.lambda_covariates, 2)
@@ -107,18 +119,20 @@ function EcologicalInterfaces.parameter_draws(fit::NMixtureModel;
     end
     if fit.mixture === :negbin
         disp = exp.(vec(Z[end, :]))
-        return (; lambda=λ_draws, p=p_draws, dispersion=disp)
+        return (; lambda = λ_draws, p = p_draws, dispersion = disp)
     elseif fit.mixture === :zip
         zi = logistic.(vec(Z[end, :]))
-        return (; lambda=λ_draws, p=p_draws, zero_inflation=zi)
+        return (; lambda = λ_draws, p = p_draws, zero_inflation = zi)
     end
-    return (; lambda=λ_draws, p=p_draws)
+    return (; lambda = λ_draws, p = p_draws)
 end
 
-function EcologicalInterfaces.parameter_draws(fit::DistanceModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::DistanceModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     r = _draw_rng(seed, rng)
     Z = _mvnormal_draws(r, fit.coef, fit.vcov, n_draws)
@@ -142,65 +156,75 @@ function EcologicalInterfaces.parameter_draws(fit::DistanceModel;
     if fit.key === :half_normal
         sig = exp.(vec(Z[1, :]))
         return st === :line ?
-               (; density=D_draws, sigma=sig, esw=eff_draws, p_a=pa_draws) :
-               (; density=D_draws, sigma=sig, edr=eff_draws, p_a=pa_draws)
+            (; density = D_draws, sigma = sig, esw = eff_draws, p_a = pa_draws) :
+            (; density = D_draws, sigma = sig, edr = eff_draws, p_a = pa_draws)
     elseif fit.key === :hazard_rate
         sig = exp.(vec(Z[1, :]))
         shp = 1.0 .+ exp.(vec(Z[2, :]))
         return st === :line ?
-               (; density=D_draws, sigma=sig, shape=shp, esw=eff_draws, p_a=pa_draws) :
-               (; density=D_draws, sigma=sig, shape=shp, edr=eff_draws, p_a=pa_draws)
+            (; density = D_draws, sigma = sig, shape = shp, esw = eff_draws, p_a = pa_draws) :
+            (; density = D_draws, sigma = sig, shape = shp, edr = eff_draws, p_a = pa_draws)
     else
         a1 = logistic.(vec(Z[1, :]))
         return st === :line ?
-               (; density=D_draws, a1, esw=eff_draws, p_a=pa_draws) :
-               (; density=D_draws, a1, edr=eff_draws, p_a=pa_draws)
+            (; density = D_draws, a1, esw = eff_draws, p_a = pa_draws) :
+            (; density = D_draws, a1, edr = eff_draws, p_a = pa_draws)
     end
 end
 
-function EcologicalInterfaces.parameter_draws(fit::RemovalModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::RemovalModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
-    return (; N=fit.total_removed .+ exp.(vec(Z[1, :])), p=logistic.(vec(Z[2, :])))
+    return (; N = fit.total_removed .+ exp.(vec(Z[1, :])), p = logistic.(vec(Z[2, :])))
 end
 
-function EcologicalInterfaces.parameter_draws(fit::ClosedCMRModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::ClosedCMRModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     N = fit.n_captured .+ exp.(vec(Z[1, :]))
     if fit.model === :M0
-        return (; N, p=logistic.(vec(Z[2, :])))
+        return (; N, p = logistic.(vec(Z[2, :])))
     elseif fit.model === :Mb
-        return (; N, p=logistic.(vec(Z[2, :])), c=logistic.(vec(Z[3, :])))
+        return (; N, p = logistic.(vec(Z[2, :])), c = logistic.(vec(Z[3, :])))
     else
         p_mean = [mean(logistic.(view(Z, 2:(fit.n_occasions + 1), k))) for k in 1:n_draws]
-        return (; N, p=p_mean)
+        return (; N, p = p_mean)
     end
 end
 
-function EcologicalInterfaces.parameter_draws(fit::CJSModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::CJSModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     nφ = size(fit.phi_design, 2)
     φ_draws = [mean(logistic.(fit.phi_design * view(Z, 1:nφ, k))) for k in 1:n_draws]
-    p_draws = [mean(logistic.(fit.p_design * view(Z, (nφ + 1):size(Z, 1), k)))
-               for k in 1:n_draws]
-    return (; phi=φ_draws, p=p_draws)
+    p_draws = [
+        mean(logistic.(fit.p_design * view(Z, (nφ + 1):size(Z, 1), k)))
+            for k in 1:n_draws
+    ]
+    return (; phi = φ_draws, p = p_draws)
 end
 
-function EcologicalInterfaces.parameter_draws(fit::PradelModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::PradelModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     K = length(fit.phi)
@@ -212,13 +236,15 @@ function EcologicalInterfaces.parameter_draws(fit::PradelModel;
     p = [mean(logistic.(view(Z, (nφ + nf + 1):size(Z, 1), k))) for k in 1:n_draws]
     λ = φ .+ f
     γ = φ ./ λ
-    return (; phi=φ, f, p, lambda=λ, gamma=γ)
+    return (; phi = φ, f, p, lambda = λ, gamma = γ)
 end
 
-function EcologicalInterfaces.parameter_draws(fit::POPANModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::POPANModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     nφ = count(s -> startswith(String(s), "phi"), fit.param_names)
@@ -226,22 +252,26 @@ function EcologicalInterfaces.parameter_draws(fit::POPANModel;
     N = fit.n_captured .+ exp.(vec(Z[end, :]))
     φ = [mean(logistic.(view(Z, 1:nφ, k))) for k in 1:n_draws]
     p = [mean(logistic.(view(Z, (nφ + 1):(nφ + np), k))) for k in 1:n_draws]
-    return (; N, phi=φ, p)
+    return (; N, phi = φ, p)
 end
 
-function EcologicalInterfaces.parameter_draws(fit::SCRModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::SCRModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
-    return (; density=exp.(vec(Z[1, :])), g0=exp.(vec(Z[2, :])), sigma=exp.(vec(Z[3, :])))
+    return (; density = exp.(vec(Z[1, :])), g0 = exp.(vec(Z[2, :])), sigma = exp.(vec(Z[3, :])))
 end
 
-function EcologicalInterfaces.parameter_draws(fit::IntegratedPopulationModel;
-                                              n_draws::Integer=2000,
-                                              seed::Integer=1,
-                                              rng::Union{Nothing,AbstractRNG}=nothing)
+function EcologicalInterfaces.parameter_draws(
+        fit::IntegratedPopulationModel;
+        n_draws::Integer = 2000,
+        seed::Integer = 1,
+        rng::Union{Nothing, AbstractRNG} = nothing
+    )
     n_draws >= 1 || throw(ArgumentError("n_draws must be >= 1, got $n_draws"))
     Z = _mvnormal_draws(_draw_rng(seed, rng), fit.coef, fit.vcov, n_draws)
     has_cmr = fit.p_cmr !== nothing
@@ -261,10 +291,12 @@ function EcologicalInterfaces.parameter_draws(fit::IntegratedPopulationModel;
         f[k] = c
         N_init[k] = n1
         λ[k] = _ipm_lambda(a, b, c, r, bs)
-        has_cmr && (p_cmr[k] = pm)
+        if p_cmr !== nothing
+            p_cmr[k] = pm
+        end
     end
-    return has_cmr ? (; phi_j=φ_j, phi_a=φ_a, f, p_cmr, lambda=λ, N_init) :
-           (; phi_j=φ_j, phi_a=φ_a, f, lambda=λ, N_init)
+    return p_cmr !== nothing ? (; phi_j = φ_j, phi_a = φ_a, f, p_cmr, lambda = λ, N_init) :
+        (; phi_j = φ_j, phi_a = φ_a, f, lambda = λ, N_init)
 end
 
 # ==============================================================================
@@ -288,49 +320,61 @@ parameters under management intervention `action` (default: unchanged for
 trajectory over `horizon` years and `outcome(prob, sol)` returns `(; final_abundance,
 mean_abundance, persisted)`.
 """
-struct MonitoringDesignProblem{P<:NamedTuple,F,A}
+struct MonitoringDesignProblem{P <: NamedTuple, F, A}
     parameters::P
     horizon::Int
     action_effect::F
     fecundity_scale::Float64
     breeding_stages::Symbol
     action::A
-    function MonitoringDesignProblem(parameters::P, horizon::Integer;
-                                     action_effect::F=(θ, _) -> θ,
-                                     fecundity_scale::Real=0.5,
-                                     breeding_stages::Symbol=:all,
-                                     action::A=no_intervention) where {P<:NamedTuple,F,A}
+    function MonitoringDesignProblem(
+            parameters::P, horizon::Integer;
+            action_effect::F = (θ, _) -> θ,
+            fecundity_scale::Real = 0.5,
+            breeding_stages::Symbol = :all,
+            action::A = no_intervention
+        ) where {P <: NamedTuple, F, A}
         horizon >= 1 ||
             throw(MonitoringDomainError(:horizon, horizon, "horizon must be >= 1"))
         breeding_stages in (:all, :adults) ||
             throw(ArgumentError("breeding_stages must be :all or :adults"))
-        return new{P,F,A}(parameters, Int(horizon), action_effect, Float64(fecundity_scale),
-                          breeding_stages, action)
+        return new{P, F, A}(
+            parameters, Int(horizon), action_effect, Float64(fecundity_scale),
+            breeding_stages, action
+        )
     end
 end
 
 function EcologicalInterfaces.with_parameters(prob::MonitoringDesignProblem, θ::NamedTuple)
     merged = merge(prob.parameters, θ)
-    return MonitoringDesignProblem(merged, prob.horizon; action_effect=prob.action_effect,
-                                   fecundity_scale=prob.fecundity_scale,
-                                   breeding_stages=prob.breeding_stages,
-                                   action=prob.action)
+    return MonitoringDesignProblem(
+        merged, prob.horizon; action_effect = prob.action_effect,
+        fecundity_scale = prob.fecundity_scale,
+        breeding_stages = prob.breeding_stages,
+        action = prob.action
+    )
 end
 
-function EcologicalInterfaces.apply_action(prob::MonitoringDesignProblem,
-                                           ::NoIntervention)
+function EcologicalInterfaces.apply_action(
+        prob::MonitoringDesignProblem,
+        ::NoIntervention
+    )
     return prob
 end
 
 function EcologicalInterfaces.apply_action(prob::MonitoringDesignProblem, action)
-    return MonitoringDesignProblem(prob.parameters, prob.horizon;
-                                   action_effect=prob.action_effect,
-                                   fecundity_scale=prob.fecundity_scale,
-                                   breeding_stages=prob.breeding_stages, action)
+    return MonitoringDesignProblem(
+        prob.parameters, prob.horizon;
+        action_effect = prob.action_effect,
+        fecundity_scale = prob.fecundity_scale,
+        breeding_stages = prob.breeding_stages, action
+    )
 end
 
-function EcologicalInterfaces.simulate(prob::MonitoringDesignProblem;
-                                       rng::AbstractRNG=Xoshiro(1))
+function EcologicalInterfaces.simulate(
+        prob::MonitoringDesignProblem;
+        rng::AbstractRNG = Xoshiro(1)
+    )
     θ = prob.action === no_intervention ? prob.parameters :
         prob.action_effect(prob.parameters, prob.action)
     φ_j = clamp(Float64(θ.phi_j), 0.0, 1.0)
@@ -338,9 +382,9 @@ function EcologicalInterfaces.simulate(prob::MonitoringDesignProblem;
     f = max(Float64(θ.f), 0.0)
     N0 = max(round(Int, Float64(get(θ, :N_init, 100.0))), 0)
     r = prob.fecundity_scale
-    λ = max(_ipm_lambda(φ_j, φ_a, f, r, prob.breeding_stages), 1e-9)
+    λ = max(_ipm_lambda(φ_j, φ_a, f, r, prob.breeding_stages), 1.0e-9)
     frac1 = prob.breeding_stages === :all ? clamp(r * f * φ_j / λ, 0.0, 1.0) :
-            clamp(r * f * φ_j / (λ + r * f * φ_j), 0.0, 1.0)
+        clamp(r * f * φ_j / (λ + r * f * φ_j), 0.0, 1.0)
     n1 = round(Int, N0 * frac1)
     n2 = N0 - n1
     traj = Vector{Int}(undef, prob.horizon + 1)
@@ -353,13 +397,15 @@ function EcologicalInterfaces.simulate(prob::MonitoringDesignProblem;
         n1, n2 = next_n1, next_n2
         traj[t + 1] = n1 + n2
     end
-    return (; trajectory=traj, action=prob.action)
+    return (; trajectory = traj, action = prob.action)
 end
 
 function EcologicalInterfaces.outcome(::MonitoringDesignProblem, sol::NamedTuple)
     tr = sol.trajectory
-    return (; final_abundance=Float64(tr[end]), mean_abundance=mean(Float64.(tr)),
-            persisted=tr[end] > 0 ? 1.0 : 0.0)
+    return (;
+        final_abundance = Float64(tr[end]), mean_abundance = mean(Float64.(tr)),
+        persisted = tr[end] > 0 ? 1.0 : 0.0,
+    )
 end
 
 # ==============================================================================
@@ -442,7 +488,7 @@ ranking disagrees with their decision-value ranking.
 
 Requires `using DecisionAnalysis` (extension `EcologicalMonitoringDecisionAnalysisExt`).
 """
-function compare_channels_mi_evsi(problem, channels; costs=nothing, base::Real=2.0)
+function compare_channels_mi_evsi(problem, channels; costs = nothing, base::Real = 2.0)
     ext = Base.get_extension(EcologicalMonitoring, :EcologicalMonitoringDecisionAnalysisExt)
     ext === nothing &&
         throw(MissingMonitoringExtensionError(:compare_channels_mi_evsi, :DecisionAnalysis))
@@ -458,17 +504,25 @@ Tables.rowaccess(::Type{<:AbstractMonitoringFit}) = true
 
 function Tables.rows(fit::AbstractMonitoringFit)
     ci = StatsAPI.confint(fit)
-    return [(; parameter=fit.param_names[i], estimate=fit.coef[i], se=fit.se[i],
-             lower_95=ci[i, 1], upper_95=ci[i, 2]) for i in eachindex(fit.coef)]
+    return [
+        (;
+            parameter = fit.param_names[i], estimate = fit.coef[i], se = fit.se[i],
+            lower_95 = ci[i, 1], upper_95 = ci[i, 2],
+        ) for i in eachindex(fit.coef)
+    ]
 end
 
 Tables.istable(::Type{ModelComparisonTable}) = true
 Tables.rowaccess(::Type{ModelComparisonTable}) = true
 
 function Tables.rows(t::ModelComparisonTable)
-    return [(; model=t.names[i], loglik=t.loglik[i], k=t.k[i], n_obs=t.n_obs[i],
-             aic=t.aic[i], aicc=t.aicc[i], bic=t.bic[i], delta=t.delta[i],
-             weight=t.weight[i]) for i in eachindex(t.names)]
+    return [
+        (;
+            model = t.names[i], loglik = t.loglik[i], k = t.k[i], n_obs = t.n_obs[i],
+            aic = t.aic[i], aicc = t.aicc[i], bic = t.bic[i], delta = t.delta[i],
+            weight = t.weight[i],
+        ) for i in eachindex(t.names)
+    ]
 end
 
 Tables.istable(::Type{<:ObservationChannel}) = true
@@ -477,7 +531,7 @@ Tables.rowaccess(::Type{<:ObservationChannel}) = true
 function Tables.rows(ch::ObservationChannel)
     rows = NamedTuple[]
     for (j, st) in enumerate(ch.states), (i, ob) in enumerate(ch.observations)
-        push!(rows, (; state=st, observation=ob, probability=ch.likelihood[i, j]))
+        push!(rows, (; state = st, observation = ob, probability = ch.likelihood[i, j]))
     end
     return rows
 end
@@ -486,16 +540,18 @@ end
 # 5. Plain-text & Markdown Base.show formatting (no emojis, <= 80 columns)
 # ==============================================================================
 
-function _fmt_num(x::Real; digits::Int=4)
+function _fmt_num(x::Real; digits::Int = 4)
     x isa Rational && return isone(denominator(x)) ? string(numerator(x)) :
-           string(numerator(x), "//", denominator(x))
+        string(numerator(x), "//", denominator(x))
     isnan(x) && return "NaN"
     isinf(x) && return x > 0 ? "Inf" : "-Inf"
     return string(round(Float64(x); digits))
 end
 
-function _print_aligned_table(io::IO, headers::Vector{String},
-                              rows::Vector{Vector{String}})
+function _print_aligned_table(
+        io::IO, headers::Vector{String},
+        rows::Vector{Vector{String}}
+    )
     ncol = length(headers)
     widths = [length(h) for h in headers]
     for r in rows, j in 1:ncol
@@ -522,8 +578,10 @@ end
 
 function Base.show(io::IO, ::MIME"text/plain", ma::MArray)
     K = ma.n_occasions - 1
-    println(io, "MArray: ", ma.n_occasions, " occasions (", sum(ma.released),
-            " total releases)")
+    println(
+        io, "MArray: ", ma.n_occasions, " occasions (", sum(ma.released),
+        " total releases)"
+    )
     headers = vcat("rel", "R", [string("t", j + 1) for j in 1:K], "never")
     rows = Vector{Vector{String}}()
     for i in 1:K
@@ -539,29 +597,41 @@ function Base.show(io::IO, ::MIME"text/plain", ma::MArray)
 end
 
 function Base.show(io::IO, d::OptimalEDNADesign)
-    return print(io, "OptimalEDNADesign(S=", d.S, ", J=", d.J, ", K=", d.K,
-                 ", expected_se=", _fmt_num(d.expected_se),
-                 ", total_cost=", _fmt_num(d.total_cost), ")")
+    return print(
+        io, "OptimalEDNADesign(S=", d.S, ", J=", d.J, ", K=", d.K,
+        ", expected_se=", _fmt_num(d.expected_se),
+        ", total_cost=", _fmt_num(d.total_cost), ")"
+    )
 end
 
 function Base.show(io::IO, ::MIME"text/plain", d::OptimalEDNADesign)
-    println(io, "OptimalEDNADesign (S=", d.S, " sites x J=", d.J,
-            " samples x K=", d.K, " PCRs; ", length(d.candidates), " candidates)")
-    print(io, "  expected_se = ", _fmt_num(d.expected_se),
-          ", asymptotic_var = ", _fmt_num(d.asymptotic_var),
-          ", p_sample = ", _fmt_num(d.p_sample),
-          ", p_site = ", _fmt_num(d.p_site),
-          ", total_cost = ", _fmt_num(d.total_cost))
+    println(
+        io, "OptimalEDNADesign (S=", d.S, " sites x J=", d.J,
+        " samples x K=", d.K, " PCRs; ", length(d.candidates), " candidates)"
+    )
+    print(
+        io, "  expected_se = ", _fmt_num(d.expected_se),
+        ", asymptotic_var = ", _fmt_num(d.asymptotic_var),
+        ", p_sample = ", _fmt_num(d.p_sample),
+        ", p_site = ", _fmt_num(d.p_site),
+        ", total_cost = ", _fmt_num(d.total_cost)
+    )
     return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", ch::ObservationChannel{T}) where {T}
-    println(io, "ObservationChannel{", T, "}: ", ch.state_name, " (", length(ch.states),
-            ") -> ", ch.obs_name, " (", length(ch.observations), ")")
+    println(
+        io, "ObservationChannel{", T, "}: ", ch.state_name, " (", length(ch.states),
+        ") -> ", ch.obs_name, " (", length(ch.observations), ")"
+    )
     headers = vcat(String(ch.obs_name), String.(ch.states))
-    rows = [vcat(String(ch.observations[i]),
-                 [_fmt_num(ch.likelihood[i, j]) for j in axes(ch.likelihood, 2)])
-            for i in axes(ch.likelihood, 1)]
+    rows = [
+        vcat(
+            String(ch.observations[i]),
+            [_fmt_num(ch.likelihood[i, j]) for j in axes(ch.likelihood, 2)]
+        )
+            for i in axes(ch.likelihood, 1)
+    ]
     _print_aligned_table(io, headers, rows)
     return nothing
 end
@@ -569,123 +639,205 @@ end
 function Base.show(io::IO, ::MIME"text/plain", tbl::ModelComparisonTable)
     println(io, "ModelComparisonTable (ranked by ", tbl.criterion, "):")
     headers = ["model", "k", "logLik", "AIC", "AICc", "delta", "weight"]
-    rows = [String[String(tbl.names[i]), string(tbl.k[i]),
-                   _fmt_num(tbl.loglik[i]; digits=2), _fmt_num(tbl.aic[i]; digits=2),
-                   _fmt_num(tbl.aicc[i]; digits=2), _fmt_num(tbl.delta[i]; digits=2),
-                   _fmt_num(tbl.weight[i]; digits=3)] for i in eachindex(tbl.names)]
+    rows = [
+        String[
+            String(tbl.names[i]), string(tbl.k[i]),
+            _fmt_num(tbl.loglik[i]; digits = 2), _fmt_num(tbl.aic[i]; digits = 2),
+            _fmt_num(tbl.aicc[i]; digits = 2), _fmt_num(tbl.delta[i]; digits = 2),
+            _fmt_num(tbl.weight[i]; digits = 3),
+        ] for i in eachindex(tbl.names)
+    ]
     _print_aligned_table(io, headers, rows)
     return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", fit::OccupancyModel)
     S, K = size(fit.data.detections)
-    println(io, "OccupancyModel (", S, " sites x ", K, " visits; converged=",
-            fit.converged, ")")
-    println(io, "  logLik = ", _fmt_num(fit.loglik; digits=3), ", k = ", fit.n_params,
-            ", AIC = ", _fmt_num(fit.aic; digits=2), ", AICc = ",
-            _fmt_num(fit.aicc; digits=2))
-    println(io, "  naive occupancy = ", _fmt_num(fit.naive_occupancy; digits=4),
-            ", mean psi = ", _fmt_num(fit.mean_psi; digits=4), " (SE ",
-            _fmt_num(fit.mean_psi_se; digits=4), "), mean p = ",
-            _fmt_num(fit.mean_p; digits=4), " (SE ", _fmt_num(fit.mean_p_se; digits=4), ")")
-    rows = [[String(fit.param_names[i]), _fmt_num(fit.coef[i]), _fmt_num(fit.se[i])]
-            for i in eachindex(fit.coef)]
+    println(
+        io, "OccupancyModel (", S, " sites x ", K, " visits; converged=",
+        fit.converged, ")"
+    )
+    println(
+        io, "  logLik = ", _fmt_num(fit.loglik; digits = 3), ", k = ", fit.n_params,
+        ", AIC = ", _fmt_num(fit.aic; digits = 2), ", AICc = ",
+        _fmt_num(fit.aicc; digits = 2)
+    )
+    println(
+        io, "  naive occupancy = ", _fmt_num(fit.naive_occupancy; digits = 4),
+        ", mean psi = ", _fmt_num(fit.mean_psi; digits = 4), " (SE ",
+        _fmt_num(fit.mean_psi_se; digits = 4), "), mean p = ",
+        _fmt_num(fit.mean_p; digits = 4), " (SE ", _fmt_num(fit.mean_p_se; digits = 4), ")"
+    )
+    rows = [
+        [String(fit.param_names[i]), _fmt_num(fit.coef[i]), _fmt_num(fit.se[i])]
+            for i in eachindex(fit.coef)
+    ]
     _print_aligned_table(io, ["parameter (logit)", "estimate", "SE"], rows)
     return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", fit::CJSModel)
-    println(io, "CJSModel (", fit.data.n_occasions, " occasions, ", fit.n_obs,
-            " releases; converged=", fit.converged, ")")
-    println(io, "  logLik = ", _fmt_num(fit.loglik; digits=3), ", k = ", fit.n_params,
-            ", AIC = ", _fmt_num(fit.aic; digits=2), ", AICc = ",
-            _fmt_num(fit.aicc; digits=2), ", c-hat = ",
-            _fmt_num(fit.gof.c_hat; digits=3))
-    rows = [[String(fit.param_names[i]), _fmt_num(fit.coef[i]), _fmt_num(fit.se[i])]
-            for i in eachindex(fit.coef)]
+    println(
+        io, "CJSModel (", fit.data.n_occasions, " occasions, ", fit.n_obs,
+        " releases; converged=", fit.converged, ")"
+    )
+    println(
+        io, "  logLik = ", _fmt_num(fit.loglik; digits = 3), ", k = ", fit.n_params,
+        ", AIC = ", _fmt_num(fit.aic; digits = 2), ", AICc = ",
+        _fmt_num(fit.aicc; digits = 2), ", c-hat = ",
+        _fmt_num(fit.gof.c_hat; digits = 3)
+    )
+    rows = [
+        [String(fit.param_names[i]), _fmt_num(fit.coef[i]), _fmt_num(fit.se[i])]
+            for i in eachindex(fit.coef)
+    ]
     _print_aligned_table(io, ["parameter (logit)", "estimate", "SE"], rows)
     return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", fit::IntegratedPopulationModel)
-    println(io, "IntegratedPopulationModel (", fit.data.n_years, " years, count_model=:",
-            fit.data.count_model, "; converged=", fit.converged, ")")
-    println(io, "  joint logLik = ", _fmt_num(fit.loglik; digits=2), " (counts=",
-            _fmt_num(fit.loglik_counts; digits=2), ", cmr=",
-            _fmt_num(fit.loglik_cmr; digits=2), ", prod=",
-            _fmt_num(fit.loglik_productivity; digits=2), "), AICc = ",
-            _fmt_num(fit.aicc; digits=2))
-    rows = [["phi_j", _fmt_num(fit.phi_j), _fmt_num(fit.phi_j_se)],
-            ["phi_a", _fmt_num(fit.phi_a), _fmt_num(fit.phi_a_se)],
-            ["f", _fmt_num(fit.f), _fmt_num(fit.f_se)],
-            ["lambda", _fmt_num(fit.lambda), _fmt_num(fit.lambda_se)],
-            ["N_init", _fmt_num(fit.N_init; digits=2), _fmt_num(fit.N_init_se; digits=2)]]
-    fit.p_cmr !== nothing &&
-        push!(rows, ["p_cmr", _fmt_num(fit.p_cmr), _fmt_num(fit.p_cmr_se)])
-    fit.sigma_obs !== nothing &&
-        push!(rows, ["sigma_obs", _fmt_num(fit.sigma_obs), _fmt_num(fit.sigma_obs_se)])
+    println(
+        io, "IntegratedPopulationModel (", fit.data.n_years, " years, count_model=:",
+        fit.data.count_model, "; converged=", fit.converged, ")"
+    )
+    println(
+        io, "  joint logLik = ", _fmt_num(fit.loglik; digits = 2), " (counts=",
+        _fmt_num(fit.loglik_counts; digits = 2), ", cmr=",
+        _fmt_num(fit.loglik_cmr; digits = 2), ", prod=",
+        _fmt_num(fit.loglik_productivity; digits = 2), "), AICc = ",
+        _fmt_num(fit.aicc; digits = 2)
+    )
+    rows = [
+        ["phi_j", _fmt_num(fit.phi_j), _fmt_num(fit.phi_j_se)],
+        ["phi_a", _fmt_num(fit.phi_a), _fmt_num(fit.phi_a_se)],
+        ["f", _fmt_num(fit.f), _fmt_num(fit.f_se)],
+        ["lambda", _fmt_num(fit.lambda), _fmt_num(fit.lambda_se)],
+        ["N_init", _fmt_num(fit.N_init; digits = 2), _fmt_num(fit.N_init_se; digits = 2)],
+    ]
+    p_cmr = fit.p_cmr
+    if p_cmr !== nothing
+        p_cmr_se = fit.p_cmr_se
+        push!(
+            rows,
+            ["p_cmr", _fmt_num(p_cmr), p_cmr_se === nothing ? "NA" : _fmt_num(p_cmr_se)]
+        )
+    end
+    sigma_obs = fit.sigma_obs
+    if sigma_obs !== nothing
+        sigma_obs_se = fit.sigma_obs_se
+        push!(
+            rows,
+            [
+                "sigma_obs", _fmt_num(sigma_obs),
+                sigma_obs_se === nothing ? "NA" : _fmt_num(sigma_obs_se),
+            ]
+        )
+    end
     _print_aligned_table(io, ["vital rate", "estimate", "SE"], rows)
     return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", fit::DistanceModel)
-    println(io, "DistanceModel (:", fit.data.survey_type, ", key=:", fit.key, ", n=",
-            fit.n_obs, "; converged=", fit.converged, ")")
-    println(io, "  logLik = ", _fmt_num(fit.loglik; digits=3), ", k = ", fit.n_params,
-            ", AIC = ", _fmt_num(fit.aic; digits=2), ", AICc = ",
-            _fmt_num(fit.aicc; digits=2))
+    println(
+        io, "DistanceModel (:", fit.data.survey_type, ", key=:", fit.key, ", n=",
+        fit.n_obs, "; converged=", fit.converged, ")"
+    )
+    println(
+        io, "  logLik = ", _fmt_num(fit.loglik; digits = 3), ", k = ", fit.n_params,
+        ", AIC = ", _fmt_num(fit.aic; digits = 2), ", AICc = ",
+        _fmt_num(fit.aicc; digits = 2)
+    )
     eff_label = fit.data.survey_type === :line ? "ESW" : "EDR"
     eff_val = fit.data.survey_type === :line ? fit.esw : fit.edr
     eff_se = fit.data.survey_type === :line ? fit.esw_se : fit.edr_se
-    rows = [["density", _fmt_num(fit.density), _fmt_num(fit.density_se)],
-            ["abundance", _fmt_num(fit.abundance; digits=2),
-             _fmt_num(fit.abundance_se; digits=2)],
-            ["P_a", _fmt_num(fit.p_a), _fmt_num(fit.p_a_se)],
-            [eff_label, _fmt_num(eff_val), _fmt_num(eff_se)]]
+    rows = [
+        ["density", _fmt_num(fit.density), _fmt_num(fit.density_se)],
+        [
+            "abundance", _fmt_num(fit.abundance; digits = 2),
+            _fmt_num(fit.abundance_se; digits = 2),
+        ],
+        ["P_a", _fmt_num(fit.p_a), _fmt_num(fit.p_a_se)],
+        [
+            eff_label, eff_val === nothing ? "NA" : _fmt_num(eff_val),
+            eff_se === nothing ? "NA" : _fmt_num(eff_se),
+        ],
+    ]
     _print_aligned_table(io, ["quantity", "estimate", "SE"], rows)
     return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", fit::NMixtureModel)
     S, J = size(fit.data.counts)
-    println(io, "NMixtureModel (:", fit.mixture, ", ", S, " sites x ", J, " visits, K=",
-            fit.K, ", tail_mass=", _fmt_num(fit.tail_mass; digits=6), "; converged=",
-            fit.converged, ")")
-    println(io, "  logLik = ", _fmt_num(fit.loglik; digits=3), ", k = ", fit.n_params,
-            ", AICc = ", _fmt_num(fit.aicc; digits=2), ", total EB N = ",
-            _fmt_num(fit.total_abundance; digits=2))
-    rows = [["mean_lambda", _fmt_num(fit.mean_lambda), _fmt_num(fit.mean_lambda_se)],
-            ["mean_p", _fmt_num(fit.mean_p), _fmt_num(fit.mean_p_se)]]
-    fit.dispersion !== nothing &&
-        push!(rows, ["dispersion", _fmt_num(fit.dispersion), _fmt_num(fit.dispersion_se)])
-    fit.zero_inflation !== nothing &&
-        push!(rows,
-              ["zero_inflation", _fmt_num(fit.zero_inflation),
-               _fmt_num(fit.zero_inflation_se)])
+    println(
+        io, "NMixtureModel (:", fit.mixture, ", ", S, " sites x ", J, " visits, K=",
+        fit.K, ", tail_mass=", _fmt_num(fit.tail_mass; digits = 6), "; converged=",
+        fit.converged, ")"
+    )
+    println(
+        io, "  logLik = ", _fmt_num(fit.loglik; digits = 3), ", k = ", fit.n_params,
+        ", AICc = ", _fmt_num(fit.aicc; digits = 2), ", total EB N = ",
+        _fmt_num(fit.total_abundance; digits = 2)
+    )
+    rows = [
+        ["mean_lambda", _fmt_num(fit.mean_lambda), _fmt_num(fit.mean_lambda_se)],
+        ["mean_p", _fmt_num(fit.mean_p), _fmt_num(fit.mean_p_se)],
+    ]
+    disp = fit.dispersion
+    if disp !== nothing
+        disp_se = fit.dispersion_se
+        push!(
+            rows,
+            [
+                "dispersion", _fmt_num(disp),
+                disp_se === nothing ? "NA" : _fmt_num(disp_se),
+            ]
+        )
+    end
+    zip_w = fit.zero_inflation
+    if zip_w !== nothing
+        zip_se = fit.zero_inflation_se
+        push!(
+            rows,
+            [
+                "zero_inflation", _fmt_num(zip_w),
+                zip_se === nothing ? "NA" : _fmt_num(zip_se),
+            ]
+        )
+    end
     _print_aligned_table(io, ["quantity", "estimate", "SE"], rows)
     return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", fit::SCRModel)
-    println(io, "SCRModel (n=", fit.n_detected, " detected, ", size(fit.data.traps, 1),
-            " traps, ", size(fit.data.mask, 1), " mask pixels; converged=", fit.converged,
-            ")")
-    println(io, "  logLik = ", _fmt_num(fit.loglik; digits=3), ", AICc = ",
-            _fmt_num(fit.aicc; digits=2), ", N_mask = ", _fmt_num(fit.N_mask; digits=2))
-    rows = [["density", _fmt_num(fit.density), _fmt_num(fit.density_se)],
-            ["g0", _fmt_num(fit.g0), _fmt_num(fit.g0_se)],
-            ["sigma", _fmt_num(fit.sigma), _fmt_num(fit.sigma_se)],
-            ["ESA", _fmt_num(fit.esa; digits=2), _fmt_num(fit.esa_se; digits=2)]]
+    println(
+        io, "SCRModel (n=", fit.n_detected, " detected, ", size(fit.data.traps, 1),
+        " traps, ", size(fit.data.mask, 1), " mask pixels; converged=", fit.converged,
+        ")"
+    )
+    println(
+        io, "  logLik = ", _fmt_num(fit.loglik; digits = 3), ", AICc = ",
+        _fmt_num(fit.aicc; digits = 2), ", N_mask = ", _fmt_num(fit.N_mask; digits = 2)
+    )
+    rows = [
+        ["density", _fmt_num(fit.density), _fmt_num(fit.density_se)],
+        ["g0", _fmt_num(fit.g0), _fmt_num(fit.g0_se)],
+        ["sigma", _fmt_num(fit.sigma), _fmt_num(fit.sigma_se)],
+        ["ESA", _fmt_num(fit.esa; digits = 2), _fmt_num(fit.esa_se; digits = 2)],
+    ]
     _print_aligned_table(io, ["quantity", "estimate", "SE"], rows)
     return nothing
 end
 
 function Base.show(io::IO, ::MIME"text/plain", fit::AbstractMonitoringFit)
-    println(io, nameof(typeof(fit)), " (logLik = ", _fmt_num(fit.loglik; digits=3),
-            ", k = ", fit.n_params, ", AICc = ", _fmt_num(fit.aicc; digits=2),
-            ", converged=", fit.converged, ")")
-    rows = [[String(fit.param_names[i]), _fmt_num(fit.coef[i]), _fmt_num(fit.se[i])]
-            for i in eachindex(fit.coef)]
+    println(
+        io, nameof(typeof(fit)), " (logLik = ", _fmt_num(fit.loglik; digits = 3),
+        ", k = ", fit.n_params, ", AICc = ", _fmt_num(fit.aicc; digits = 2),
+        ", converged=", fit.converged, ")"
+    )
+    rows = [
+        [String(fit.param_names[i]), _fmt_num(fit.coef[i]), _fmt_num(fit.se[i])]
+            for i in eachindex(fit.coef)
+    ]
     _print_aligned_table(io, ["parameter", "estimate", "SE"], rows)
     return nothing
 end
