@@ -306,7 +306,7 @@ end
 """
     MonitoringDesignProblem(parameters, horizon; action_effect=(θ, action) -> θ,
                             fecundity_scale=0.5, breeding_stages=:all,
-                            action=no_intervention)
+                            action=no_intervention, exact=false)
 
 Immutable stochastic population-projection problem parameterised by demographic rates from a
 fitted monitoring model (for example, [`IntegratedPopulationModel`](@ref) or
@@ -316,9 +316,16 @@ fitted monitoring model (for example, [`IntegratedPopulationModel`](@ref) or
 `parameters` is a `NamedTuple` containing at least `(:phi_j, :phi_a, :f, :N_init)` (matching
 `parameter_draws(::IntegratedPopulationModel)`). `action_effect(θ, action)` returns updated
 parameters under management intervention `action` (default: unchanged for
-`no_intervention`). `simulate(prob; rng)` projects a demographic Poisson–binomial branching
-trajectory over `horizon` years and `outcome(prob, sol)` returns `(; final_abundance,
-mean_abundance, persisted)`.
+`no_intervention`).
+
+- By default (`exact = false`), `simulate(prob; rng)` projects a single stochastic 2-stage
+  Poisson–binomial branching trajectory over `horizon` years and `outcome(prob, sol)` returns
+  `(; final_abundance, mean_abundance, persisted)`.
+- Pass `exact = true` to opt into zero-variance analytical 2-stage Galton–Watson evaluation
+  inside `simulate` and `outcome` (matching [`expected_outcome`](@ref) without Monte Carlo
+  sampling, ideal for VOI and decision-analysis loops). Regardless of `exact`, call
+  [`expected_outcome`](@ref) directly to obtain exact analytical conditional means, variances,
+  and persistence probabilities.
 """
 struct MonitoringDesignProblem{P <: NamedTuple, F, A}
     parameters::P
@@ -327,12 +334,14 @@ struct MonitoringDesignProblem{P <: NamedTuple, F, A}
     fecundity_scale::Float64
     breeding_stages::Symbol
     action::A
+    exact::Bool
     function MonitoringDesignProblem(
             parameters::P, horizon::Integer;
             action_effect::F = (θ, _) -> θ,
             fecundity_scale::Real = 0.5,
             breeding_stages::Symbol = :all,
-            action::A = no_intervention
+            action::A = no_intervention,
+            exact::Bool = false
         ) where {P <: NamedTuple, F, A}
         horizon >= 1 ||
             throw(MonitoringDomainError(:horizon, horizon, "horizon must be >= 1"))
@@ -340,7 +349,7 @@ struct MonitoringDesignProblem{P <: NamedTuple, F, A}
             throw(ArgumentError("breeding_stages must be :all or :adults"))
         return new{P, F, A}(
             parameters, Int(horizon), action_effect, Float64(fecundity_scale),
-            breeding_stages, action
+            breeding_stages, action, exact
         )
     end
 end
@@ -351,7 +360,8 @@ function EcologicalInterfaces.with_parameters(prob::MonitoringDesignProblem, θ:
         merged, prob.horizon; action_effect = prob.action_effect,
         fecundity_scale = prob.fecundity_scale,
         breeding_stages = prob.breeding_stages,
-        action = prob.action
+        action = prob.action,
+        exact = prob.exact
     )
 end
 
@@ -367,14 +377,13 @@ function EcologicalInterfaces.apply_action(prob::MonitoringDesignProblem, action
         prob.parameters, prob.horizon;
         action_effect = prob.action_effect,
         fecundity_scale = prob.fecundity_scale,
-        breeding_stages = prob.breeding_stages, action
+        breeding_stages = prob.breeding_stages,
+        action = action,
+        exact = prob.exact
     )
 end
 
-function EcologicalInterfaces.simulate(
-        prob::MonitoringDesignProblem;
-        rng::AbstractRNG = Xoshiro(1)
-    )
+function _resolve_design_branching_params(prob::MonitoringDesignProblem)
     θ = prob.action === no_intervention ? prob.parameters :
         prob.action_effect(prob.parameters, prob.action)
     φ_j = clamp(Float64(θ.phi_j), 0.0, 1.0)
@@ -387,6 +396,196 @@ function EcologicalInterfaces.simulate(
         clamp(r * f * φ_j / (λ + r * f * φ_j), 0.0, 1.0)
     n1 = round(Int, N0 * frac1)
     n2 = N0 - n1
+    return φ_j, φ_a, f, r, n1, n2
+end
+
+"""
+    expected_outcome(prob::MonitoringDesignProblem) -> NamedTuple
+    expected_outcome(prob::MonitoringDesignProblem, θ::NamedTuple) -> NamedTuple
+    expected_outcome(prob::MonitoringDesignProblem, θ::NamedTuple, action) -> NamedTuple
+
+Analytically evaluate the exact conditional expectation, demographic variance, and
+persistence probability of the 2-stage Poisson–binomial branching process defined by
+[`MonitoringDesignProblem`](@ref) without Monte Carlo sampling.
+
+Using exact Poisson thinning (``\\mathrm{Binomial}(\\mathrm{Poisson}(B r f), \\phi_j) =
+\\mathrm{Poisson}(B r f \\phi_j)``), the stage vector ``(N_{1,t}, N_{2,t})`` forms an exact
+2-type Galton–Watson branching process whose mean vector ``\\mu_t``, stage covariance
+``\\Sigma_t``, trajectory-mean variance ``\\mathrm{Var}(\\bar{N})``, and finite-horizon
+extinction probability ``q_1^{(t)\\,n_{1,0}} q_2^{(t)\\,n_{2,0}}`` (via exact 2-type PGF
+iteration) are computed to machine precision in ``O(H)`` operations.
+
+Returns a `NamedTuple` with fields:
+- `final_abundance`, `mean_abundance`, `persisted`: exact expectations matching the keys of
+  `outcome(prob, sol)`.
+- `final_abundance_var`, `mean_abundance_var`, `persisted_var`: exact conditional
+  demographic variances (directly usable as Rao–Blackwellised `within_variances` in global
+  sensitivity analyses).
+- `extinction_probability`: exact ``\\mathbb{P}(N_H = 0)``.
+- `mean_trajectory`, `variance_trajectory`, `persistence_trajectory`: length-`horizon + 1`
+  exact trajectories from year `0` through `horizon`.
+- `action`: the evaluated management action.
+"""
+function expected_outcome(prob::MonitoringDesignProblem)
+    φ_j, φ_a, f, r, n1, n2 = _resolve_design_branching_params(prob)
+    H = prob.horizon
+    is_all = prob.breeding_stages === :all
+    ρ = max(0.0, r * f * φ_j)
+    va = φ_a * (1.0 - φ_a)
+
+    # 2x2 mean projection matrix A: [A11 A12; A21 A22]
+    A11 = is_all ? ρ : 0.0
+    A12 = ρ
+    A21 = φ_a
+    A22 = φ_a
+
+    mean_traj = Vector{Float64}(undef, H + 1)
+    var_traj = Vector{Float64}(undef, H + 1)
+    pers_traj = Vector{Float64}(undef, H + 1)
+    s11_vec = Vector{Float64}(undef, H + 1)
+    s12_vec = Vector{Float64}(undef, H + 1)
+    s22_vec = Vector{Float64}(undef, H + 1)
+
+    μ1 = Float64(n1)
+    μ2 = Float64(n2)
+    s11 = 0.0
+    s12 = 0.0
+    s22 = 0.0
+    q1 = 0.0
+    q2 = 0.0
+
+    mean_traj[1] = μ1 + μ2
+    var_traj[1] = 0.0
+    s11_vec[1] = 0.0
+    s12_vec[1] = 0.0
+    s22_vec[1] = 0.0
+    p_ext = (n1 == 0 && n2 == 0) ? 1.0 : 0.0
+    pers_traj[1] = 1.0 - p_ext
+
+    @inbounds for t in 1:H
+        # Exact covariance recursion: Σ_t = A * Σ_{t-1} * A' + diag(ρ * E[B], φ_a*(1-φ_a)*E[N])
+        m11 = A11 * s11 + A12 * s12
+        m12 = A11 * s12 + A12 * s22
+        m21 = A21 * s11 + A22 * s12
+        m22 = A21 * s12 + A22 * s22
+
+        eb = is_all ? (μ1 + μ2) : μ2
+        en = μ1 + μ2
+        ns11 = m11 * A11 + m12 * A12 + ρ * eb
+        ns12 = m11 * A21 + m12 * A22
+        ns22 = m21 * A21 + m22 * A22 + va * en
+        s11, s12, s22 = ns11, ns12, ns22
+
+        # Exact mean recursion: μ_t = A * μ_{t-1}
+        nμ1 = A11 * μ1 + A12 * μ2
+        nμ2 = A21 * μ1 + A22 * μ2
+        μ1, μ2 = nμ1, nμ2
+
+        # Exact 2-type PGF extinction probability recursion: q^(t) = g(q^(t-1))
+        surv_term = 1.0 - φ_a + φ_a * q2
+        rec_term = exp(ρ * (q1 - 1.0))
+        nq2 = rec_term * surv_term
+        nq1 = is_all ? nq2 : surv_term
+        q1 = clamp(nq1, 0.0, 1.0)
+        q2 = clamp(nq2, 0.0, 1.0)
+
+        p_pers = if n1 == 0 && n2 == 0
+            p_ext = 1.0
+            0.0
+        elseif (n1 > 0 && q1 <= 0.0) || (n2 > 0 && q2 <= 0.0)
+            p_ext = 0.0
+            1.0
+        else
+            log_pe = (n1 > 0 ? Float64(n1) * log(q1) : 0.0) +
+                (n2 > 0 ? Float64(n2) * log(q2) : 0.0)
+            p_ext = exp(log_pe)
+            clamp(-expm1(log_pe), 0.0, 1.0)
+        end
+
+        mean_traj[t + 1] = μ1 + μ2
+        var_traj[t + 1] = max(0.0, s11 + 2.0 * s12 + s22)
+        pers_traj[t + 1] = p_pers
+        s11_vec[t + 1] = s11
+        s12_vec[t + 1] = s12
+        s22_vec[t + 1] = s22
+    end
+
+    # Exact O(H) variance of mean_abundance = (1 / (H + 1)) * ∑_{t=0}^H N_t
+    # using Cov(N_{t+k}, N_t) = (1' A^k) * (Σ_t * 1)
+    W1 = Vector{Float64}(undef, H)
+    W2 = Vector{Float64}(undef, H)
+    w1, w2 = 1.0, 1.0
+    c1, c2 = 0.0, 0.0
+    @inbounds for k in 1:H
+        nw1 = w1 * A11 + w2 * A21
+        nw2 = w1 * A12 + w2 * A22
+        w1, w2 = nw1, nw2
+        c1 += w1
+        c2 += w2
+        W1[k] = c1
+        W2[k] = c2
+    end
+    sum_var = 0.0
+    @inbounds for idx in 1:(H + 1)
+        sum_var += var_traj[idx]
+    end
+    @inbounds for t in 0:(H - 1)
+        idx = t + 1
+        rem = H - t
+        sig_row1 = s11_vec[idx] + s12_vec[idx]
+        sig_row2 = s12_vec[idx] + s22_vec[idx]
+        sum_var += 2.0 * (W1[rem] * sig_row1 + W2[rem] * sig_row2)
+    end
+    mean_ab = mean(mean_traj)
+    mean_ab_var = max(0.0, sum_var / Float64((H + 1) * (H + 1)))
+    p_pers_end = pers_traj[end]
+
+    return (;
+        final_abundance = mean_traj[end],
+        mean_abundance = mean_ab,
+        persisted = p_pers_end,
+        final_abundance_var = var_traj[end],
+        mean_abundance_var = mean_ab_var,
+        persisted_var = max(0.0, p_pers_end * p_ext),
+        extinction_probability = p_ext,
+        mean_trajectory = mean_traj,
+        variance_trajectory = var_traj,
+        persistence_trajectory = pers_traj,
+        action = prob.action,
+    )
+end
+
+function expected_outcome(prob::MonitoringDesignProblem, θ::NamedTuple)
+    return expected_outcome(with_parameters(prob, θ))
+end
+
+function expected_outcome(prob::MonitoringDesignProblem, θ::NamedTuple, action)
+    p = with_parameters(prob, θ)
+    p_act = MonitoringDesignProblem(
+        p.parameters, p.horizon;
+        action_effect = p.action_effect,
+        fecundity_scale = p.fecundity_scale,
+        breeding_stages = p.breeding_stages,
+        action = action,
+        exact = p.exact
+    )
+    return expected_outcome(p_act)
+end
+
+function EcologicalInterfaces.simulate(
+        prob::MonitoringDesignProblem;
+        rng::AbstractRNG = Xoshiro(1)
+    )
+    if prob.exact
+        ex = expected_outcome(prob)
+        return (;
+            trajectory = ex.mean_trajectory,
+            variance_trajectory = ex.variance_trajectory,
+            persistence_trajectory = ex.persistence_trajectory,
+            action = prob.action,
+        )
+    end
+    φ_j, φ_a, f, r, n1, n2 = _resolve_design_branching_params(prob)
     traj = Vector{Int}(undef, prob.horizon + 1)
     traj[1] = n1 + n2
     for t in 1:(prob.horizon)
@@ -402,9 +601,14 @@ end
 
 function EcologicalInterfaces.outcome(::MonitoringDesignProblem, sol::NamedTuple)
     tr = sol.trajectory
+    pers = if haskey(sol, :persistence_trajectory)
+        Float64(sol.persistence_trajectory[end])
+    else
+        tr[end] > 0 ? 1.0 : 0.0
+    end
     return (;
         final_abundance = Float64(tr[end]), mean_abundance = mean(Float64.(tr)),
-        persisted = tr[end] > 0 ? 1.0 : 0.0,
+        persisted = pers,
     )
 end
 

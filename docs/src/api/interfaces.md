@@ -10,6 +10,7 @@ AbstractMonitoringFit
 ModelComparisonTable
 compare_models
 MonitoringDesignProblem
+expected_outcome
 to_finite_kernel
 from_finite_kernel
 to_experiment

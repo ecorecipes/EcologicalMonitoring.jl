@@ -90,5 +90,76 @@
         o_act = outcome(p_act, simulate(p_act; rng = Xoshiro(12)))
         @test o_act.final_abundance >= o_base.final_abundance
         @test haskey(o_act, :persisted)
+
+        # Exact 2-stage Galton-Watson branching evaluation vs large-MC simulate (< 4 SE)
+        for stages in (:all, :adults)
+            # Small N_init = 8 so extinction probability is non-trivial (~0.1-0.6) and testable!
+            θ_small = (; phi_j = 0.3, phi_a = 0.62, f = 1.6, N_init = 8.0)
+            prob_mc = MonitoringDesignProblem(
+                θ_small, 6;
+                action_effect = effect, breeding_stages = stages, exact = false
+            )
+            prob_ex = MonitoringDesignProblem(
+                θ_small, 6;
+                action_effect = effect, breeding_stages = stages, exact = true
+            )
+            for act in (no_intervention, :supplement)
+                pa_mc = act === no_intervention ? prob_mc : apply_action(prob_mc, act)
+                pa_ex = act === no_intervention ? prob_ex : apply_action(prob_ex, act)
+
+                ex = expected_outcome(pa_mc)
+                ex3 = expected_outcome(prob_mc, θ_small, act)
+                @test isapprox(ex.final_abundance, ex3.final_abundance; atol = 1.0e-14)
+                @test isapprox(ex.final_abundance_var, ex3.final_abundance_var; atol = 1.0e-14)
+                @test isapprox(ex.persisted, ex3.persisted; atol = 1.0e-14)
+                @test isapprox(ex.persisted + ex.extinction_probability, 1.0; atol = 1.0e-14)
+
+                # Opt-in exact mode on MonitoringDesignProblem matches expected_outcome identically
+                out_ex = outcome(pa_ex, simulate(pa_ex; rng = Xoshiro(999)))
+                @test isapprox(out_ex.final_abundance, ex.final_abundance; atol = 1.0e-14)
+                @test isapprox(out_ex.mean_abundance, ex.mean_abundance; atol = 1.0e-14)
+                @test isapprox(out_ex.persisted, ex.persisted; atol = 1.0e-14)
+
+                # Compare against 25_000 independent MC trajectories (< 4 SE for every statistic!)
+                n_mc = 25_000
+                rng_mc = Xoshiro(stages === :all ? 710 : 720)
+                finals = Vector{Float64}(undef, n_mc)
+                means_mc = Vector{Float64}(undef, n_mc)
+                pers_mc = Vector{Float64}(undef, n_mc)
+                for r_i in 1:n_mc
+                    o = outcome(pa_mc, simulate(pa_mc; rng = rng_mc))
+                    finals[r_i] = o.final_abundance
+                    means_mc[r_i] = o.mean_abundance
+                    pers_mc[r_i] = o.persisted
+                end
+                se_final = sqrt(ex.final_abundance_var / n_mc)
+                se_mean = sqrt(ex.mean_abundance_var / n_mc)
+                se_pers = sqrt(max(ex.persisted_var, 1.0e-12) / n_mc)
+                @test abs(mean(finals) - ex.final_abundance) < 4.0 * se_final
+                @test abs(mean(means_mc) - ex.mean_abundance) < 4.0 * se_mean
+                @test abs(mean(pers_mc) - ex.persisted) < 4.0 * se_pers
+                # Sample variances match exact analytical variances closely
+                emp_var_f = sum(abs2, finals .- mean(finals)) / (n_mc - 1)
+                emp_var_m = sum(abs2, means_mc .- mean(means_mc)) / (n_mc - 1)
+                @test isapprox(emp_var_f, ex.final_abundance_var; rtol = 0.06)
+                @test isapprox(emp_var_m, ex.mean_abundance_var; rtol = 0.06)
+            end
+        end
+
+        # Closed-form Binomial pure-survival edge case (f = 0) and zero-population edge case (N0 = 0)
+        p_bin = MonitoringDesignProblem((; phi_j = 0.4, phi_a = 0.7, f = 0.0, N_init = 12.0), 5)
+        ex_bin = expected_outcome(p_bin)
+        q_surv = 0.7^5
+        @test isapprox(ex_bin.final_abundance, 12.0 * q_surv; atol = 1.0e-12)
+        @test isapprox(ex_bin.final_abundance_var, 12.0 * q_surv * (1.0 - q_surv); atol = 1.0e-12)
+        @test isapprox(ex_bin.extinction_probability, (1.0 - q_surv)^12; atol = 1.0e-12)
+        @test isapprox(ex_bin.persisted, 1.0 - (1.0 - q_surv)^12; atol = 1.0e-12)
+
+        p_zero = MonitoringDesignProblem((; phi_j = 0.4, phi_a = 0.7, f = 2.0, N_init = 0.0), 4)
+        ex_zero = expected_outcome(p_zero)
+        @test ex_zero.final_abundance == 0.0
+        @test ex_zero.final_abundance_var == 0.0
+        @test ex_zero.persisted == 0.0
+        @test ex_zero.extinction_probability == 1.0
     end
 end

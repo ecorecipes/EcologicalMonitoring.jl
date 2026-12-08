@@ -94,7 +94,7 @@ export occupancy_channel, edna_availability_channel, edna_pcr_channel,
     multiscale_edna_channel, nmixture_channel, cmr_detection_channel
 
 # Ecosystem adapter & weak-dependency extension hooks
-export MonitoringDesignProblem
+export MonitoringDesignProblem, expected_outcome
 export to_finite_kernel, from_finite_kernel, to_experiment, monitoring_study_design,
     compare_channels_mi_evsi
 
